@@ -26,11 +26,11 @@ export const ROLE = {
 /** 3D 里物件的颜色。名字说的是材质，不是用途。 */
 export const MATTER = {
   white: '#F2F1ED', cream: '#E8E3D8', stone: '#D6D5D0', concrete: '#B9BABA',
-  oak: '#CFA877', oakDark: '#AD8353', walnut: '#7E5A42',
+  oak: '#CDB08A', oakDark: '#A5845E', walnut: '#75584A',
   metal: '#AAB0BA', steel: '#7F8794', graphite: '#3B4150', black: '#262A35',
-  fabric: '#8C93A2', fabricDark: '#5E6677', linen: '#D9D2C4', leather: '#B87A4E',
-  leaf: '#5B9A6A', leafDark: '#437A55', leafLight: '#7FB37F', soil: '#5A4637', clay: '#C98A67',
-  screen: '#2A303D', glass: '#CFE0E8', brass: '#D8A544', lightOn: '#FFF1CF', cardboard: '#C79E6B', brick: '#B9836B',
+  fabric: '#8C93A2', fabricDark: '#5E6677', linen: '#D9D2C4', leather: '#A78468',
+  leaf: '#5F9470', leafDark: '#47765A', leafLight: '#86AF8A', soil: '#6A5A4E', clay: '#C0917A',
+  screen: '#2A303D', glass: '#CFE0E8', brass: '#CDB27C', lightOn: '#FFF1CF', cardboard: '#C79E6B', brick: '#B08A78',
 };
 /** 四种表面。整间办公室只用这几种，画面才统一。 */
 export const SURFACE = {
@@ -41,9 +41,9 @@ export const SURFACE = {
 };
 /** 三种气氛：白天、加班夜、敲钟。 */
 export const MOOD = {
-  day: { sky: '#DDE4E9', ground: '#CFD6D9', hemiSky: '#FFFFFF', hemiGround: '#C9C2B6', hemi: 1.15, sun: '#FFEFD6', sunI: 2.5, env: 0.42, exposure: 1.0 },
-  night: { sky: '#232B42', ground: '#2B344D', hemiSky: '#8EA0D6', hemiGround: '#3A3A52', hemi: 0.62, sun: '#8FA6E8', sunI: 0.55, env: 0.16, exposure: 1.08 },
-  bell: { sky: '#F1DDB4', ground: '#E3CB9C', hemiSky: '#FFF6E4', hemiGround: '#D9B77A', hemi: 1.05, sun: '#FFE2A8', sunI: 2.9, env: 0.5, exposure: 1.04 },
+  day: { sky: '#D5DEE5', ground: '#B7C2CA', hemiSky: '#FFFFFF', hemiGround: '#C8C6C2', hemi: 1.05, sun: '#FFF3E2', sunI: 2.2, env: 0.38, exposure: 1.0 },
+  night: { sky: '#1C2438', ground: '#455172', hemiSky: '#8EA4E0', hemiGround: '#3A4060', hemi: 0.62, sun: '#8FA6F0', sunI: 0.5, env: 0.15, exposure: 1.08 },
+  bell: { sky: '#E9DFCC', ground: '#CFC2A8', hemiSky: '#FFF8EC', hemiGround: '#D8C09A', hemi: 0.95, sun: '#FFE4B8', sunI: 2.5, env: 0.42, exposure: 1.0 },
 };
 
 export const cssVars = () => {

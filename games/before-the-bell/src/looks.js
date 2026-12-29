@@ -1,6 +1,6 @@
 // 长相：3D 小人和界面头像共用同一组参数，两边看到的是同一个人；文案里的他 / 她也从这里来。
 import { ROLE, BASE, BRAND } from './design.js';
-export const SKIN = ['#F6D3B8', '#EDC09C', '#D9A27C', '#B98262'];
+export const SKIN = ['#F4D8C4', '#ECC7AC', '#DBAF92', '#BC8F75'];
 export const HAIR = ['#2A2530', '#4B362D', '#77523A', '#20293B', '#96643F', '#5B5563'];
 // 发型：0 侧分 1 齐肩 2 丸子头 3 长发 4 蓬松短发 5 棒球帽 6 寸头 7 卷发 8 马尾 9 短波波 10 贝雷帽 11 背头
 const ALT = { 0: 6, 1: 9, 3: 8, 4: 7 };
