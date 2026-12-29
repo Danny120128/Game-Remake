@@ -448,7 +448,7 @@ export function party(S) { if (partyReady(S) > 0 || S.cash < partyCost(S)) retur
 export const easeOf = S => S.ease || 0;
 export function goals(S) {
   const cut = 1 - easeOf(S), G = [], N = D.NEED;
-  const add = (k, name, now, n, go, o = {}) => { const raw = n * cut, need = o.fmt === 'm' ? Math.round(raw / 10000) * 10000 : Math.ceil(raw - 0.001); G.push({ k, name, now, need, full: n, go, fmt: o.fmt || 'n', ok: now >= need, p: clamp(now >= need ? 1 : (o.p ?? now / n) / cut, 0, now >= need ? 1 : 0.99) }); };
+  const add = (k, name, now, n, go, o = {}) => { const raw = n * cut, need = o.fmt === 'm' ? Math.round(raw / 10000) * 10000 : Math.ceil(raw - 0.001); G.push({ k, name, now, need, full: n, go, fmt: o.fmt || 'n', ok: S.met || now >= need, p: S.met || now >= need ? 1 : clamp((o.p ?? now / n) / cut, 0, 0.99) }); };
   const all = g => {
     if (g.done) add('done', '交付项目', S.stat.delivered, g.done, 'orders');
     if (g.rep) add('rep', '口碑', Math.floor(S.rep), g.rep, 'orders', { p: S.rep / g.rep });
@@ -466,10 +466,12 @@ export function goals(S) {
   return G;
 }
 /** 目标总进度 0～1：顶栏的进度条、停滞判断和机器人统计都用它 */
+/** 有进展就记下来。条件同时齐过一次就锁定：营收滚出窗口也不会收回，什么时候去融资由玩家决定 */
+function track(S) { const v = goalScore(S); if (v > S.best.v + 0.002) S.best = { v, day: S.day }; if (S.stage < 4 && v >= 1) S.met = true; return v; }
 export const goalScore = S => { const g = goals(S); return g.length ? sum(g.map(x => x.p)) / g.length : 1; };
 export const stageReady = S => S.stage < 4 && goals(S).every(g => g.ok);
 export const atGate = S => S.stage === 3 && S.step < 2;
-function nextChapter(S) { S.stageDay = S.day; S.ease = 0; S.best = { v: 0, day: S.day }; }
+function nextChapter(S) { S.stageDay = S.day; S.ease = 0; S.met = false; S.best = { v: 0, day: S.day }; }
 /** choice: 0/1 选投资人，-1 不融资 */
 export function advance(S, choice) {
   if (!stageReady(S) || S.stage >= 3) return false;
@@ -534,7 +536,7 @@ export function tick(S, dt) {
     const team = P.team.map(id => person(S, id)).filter(Boolean);
     if (P.sprint) P.sprintDays += dt;
     if (S.day >= S.partyUntil) S.research += workStep(S, P.needs, P.tier, team, P.sprint, dt);
-    if (finished(P.needs)) deliver(S, P);
+    if (finished(P.needs)) { deliver(S, P); track(S); }
   }
   // 内部任务：攒专利、写案例
   if (S.day >= S.partyUntil) { for (const p of onDuty(S, 'lab')) S.research += outputOf(S, p) * 0.45 * dt; for (const p of onDuty(S, 'brand')) S.rep += p.skill * 0.0011 * dt; }
@@ -607,8 +609,8 @@ function daily(S) {
   } else S.redSince = null;
 
   // 目标进度：有进展就记下来；45 天没进展，门槛放宽到又看得见进展为止
-  const gs = goalScore(S); if (gs > S.best.v + 0.002) S.best = { v: gs, day: S.day };
-  else if (S.stage < 4 && gs < 1 && S.day - S.best.day >= D.EASE.days && easeOf(S) < D.EASE.max) {
+  const gs = track(S);
+  if (S.stage < 4 && gs < 1 && S.day - S.best.day >= D.EASE.days && easeOf(S) < D.EASE.max) {
     do S.ease = Math.min(D.EASE.max, easeOf(S) + D.EASE.step); while (S.ease < D.EASE.max && goalScore(S) <= S.best.v + 0.002);
     S.best = { v: Math.max(S.best.v, goalScore(S)), day: S.day }; note(S, 'market', `目标一个半月没有进展，门槛放宽到原来的 ${Math.round(100 - S.ease * 100)}%`, { tab: 'company' });
   }
@@ -652,6 +654,8 @@ const canMake = (S, t, p) => fitOf(S, { ...productJob(S, t, p), id: p ? `up${p.i
 export const doableNow = S => openOrders(S).filter(o => fitOf(S, o).ok);
 export const snooze = (S, id) => { (S.snooze ||= {})[id] = S.day + 45; };
 export const TIGHT = 6; // 跑道少于 6 个月，不推花钱的事
+/** 招一个人之后的跑道：对口候选人的平均薪水，没有候选人就按现有同事的平均薪水加一次猎聘费 */
+const hireRunway = (S, role) => { const c = openCands(S).filter(c => !role || c.role === role).map(c => c.pay), pay = c.length ? sum(c) / c.length : monthly(S).pay / Math.max(1, S.staff.length - 1) || 12000; return runwayAfter(S, pay + (c.length ? 0 : huntCost(S)), pay); };
 /** 下一步该做什么。规则：只推现在就能做成的事；一次一件；按紧急程度排；玩家收起的，45 天内不再推。 */
 export function nextStep(S) {
   const say = (id, tone, text, act, more) => ((tone === 'tip' && S.snooze && S.snooze[id] > S.day) ? null : { id, tone, text, act, ...more });
@@ -679,17 +683,22 @@ function* steps(S, say) {
   if (can()) yield say('idle', 'tip', idle.length === 1 ? `${idle[0].founder ? '你' : idle[0].name}有空，可以接一单` : `${idle.length} 个人有空，可以接一单`, 'orders');
   const low = underpaid(S); if (low.length && runwayAfter(S, 0, raiseAllCost(S)) >= 2) yield say('pay', 'tip', `${low.length === 1 ? low[0].name : low.length + ' 个人'}的薪水低于市场`, 'team');
   const lim = gearLimit(S), up = k => { const L = D.GEAR[k].levels[S.gear[k] + 1]; return L && S.gear[k] < lim && S.cash * 0.55 > L.up && afford(L.up, L.keep - D.GEAR[k].levels[S.gear[k]].keep); };
-  if (S.products.length && users(S) > serverCap(S) * 0.7 && up('server')) yield say('cap', 'tip', `服务器用了 ${Math.round(users(S) / serverCap(S) * 100)}%，扩容`, 'gear', { gear: 'server' });
+  const cap = serverCap(S), load = users(S) / cap, want = sum(S.products.map(p => demand(S, p))) / cap; // want：产品本来能涨到服务器上限的几倍
+  if ((load > 0.7 || want > 1.3) && up('server')) yield say('cap', 'tip', load > 0.7 ? `服务器用了 ${Math.round(load * 100)}%，扩容` : `服务器只够 ${wan(cap)}人用，扩容`, 'gear', { gear: 'server' });
   if (!slot && idle.length >= 2 && up('meet')) yield say('meet', 'tip', '项目位满了，升级协作区', 'gear', { gear: 'meet' });
   if (avgMood(S) < 62 && S.staff.length > 1 && !partyReady(S) && afford(partyCost(S))) yield say('party', 'tip', '大家心情一般，团建一次', 'gear', { gear: 'party' });
   if (S.stage >= 1 && S.perk < Math.min(3, S.stage) && avgMood(S) < 78 && afford(0, (D.PERKS[S.perk + 1].cost - D.PERKS[S.perk].cost) * S.staff.length)) yield say('perk', 'tip', `福利可以升到「${D.PERKS[S.perk + 1].name}」`, 'gear', { gear: 'perk' });
   const nx = D.OFFICES[S.office + 1]; if (seatsFree(S) === 0 && nx && S.stage >= nx.stage && S.cash * 0.55 > nx.move && runwayAfter(S, nx.move, nx.rent - D.OFFICES[S.office].rent) >= 3) yield say('move', 'tip', `坐满了，搬去${nx.name}`, 'gear', { gear: 'move' });
-  if (seatsFree(S) > 0 && idle.length <= 2 && S.cash > fixed * 2.6 + 40000) { const r = shortRole(S); yield say('hire', 'tip', `缺${D.ROLES[r].name}，招一个`, 'hire'); }
-  const short = goals(S).find(g => g.k === 'heads' && !g.ok); if (short && seatsFree(S) > 0 && S.cash > fixed * 1.8) yield say('heads', 'tip', `离${S.stage === 3 ? D.GATES[S.step].name : D.STAGES[S.stage + 1].full}还差 ${short.need - short.now} 个人，去招人`, 'hire');
-  const g = D.GEAR_KEYS.find(k => (k !== 'server' || S.products.length && users(S) > serverCap(S) * 0.7) && up(k)); if (g) yield say('up-' + g, 'tip', `可以升级${D.GEAR[g].name}了`, 'gear', { gear: g });
+  const need = shortRole(S), room = seatsFree(S) > 0, short = goals(S).find(g => g.k === 'heads' && !g.ok); // 招人也要算账：入职后还撑得住 3 个月才提醒
+  if (room && idle.length <= 2 && S.cash > fixed * 2.6 + 40000 && hireRunway(S, need) >= (short ? 3.5 : 5)) { const r = need; yield say('hire', 'tip', `缺${D.ROLES[r].name}，招一个`, 'hire'); }
+  if (short && room && hireRunway(S) >= 3) yield say('heads', 'tip', `离${S.stage === 3 ? D.GATES[S.step].name : D.STAGES[S.stage + 1].full}还差 ${short.need - short.now} 个人，去招人`, 'hire');
+  const g = D.GEAR_KEYS.find(k => (k !== 'server' || load > 0.7) && up(k)); if (g) yield say('up-' + g, 'tip', `可以升级${D.GEAR[g].name}了`, 'gear', { gear: g });
   const left = goals(S).filter(x => !x.ok), sen = left.find(x => x.k === 'senior');
   if (sen && afford(20000)) { const p = idle.filter(p => D.levelOf(p.skill) < 4).sort((a, b) => b.skill - a.skill)[0]; if (p) yield say('study', 'tip', `送${p.founder ? '自己' : p.name}去进修，离骨干更近`, 'person', { person: p.id, want: 'train' }); }
-  if (!rich && S.stage < 4) { // 手头紧：只说等什么钱，不推花钱的事
+  if (!rich && S.stage < 4) { // 手头紧：不推花钱的事，只说清楚卡在哪、在等什么钱
+    const next = k => S.gear[k] < lim && D.GEAR[k].levels[S.gear[k] + 1];
+    if (load > 0.95 && next('server')) yield say('full', 'calm', `服务器满了，用户停在 ${wan(cap)}`, 'gear', { gear: 'server' });
+    if (!slot && idle.length >= 2 && next('meet')) yield say('slots', 'calm', `项目位满了，${idle.length} 个人没单做`, 'gear', { gear: 'meet' });
     const d = outlook(S, 60).drops[0]; if (d) yield say('wait', 'calm', `${Math.max(1, Math.ceil(d.day))} 天后「${d.title}」到账 ${wan(d.amount)}`, 'company');
   }
   if (left.length) {

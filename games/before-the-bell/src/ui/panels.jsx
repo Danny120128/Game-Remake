@@ -171,7 +171,8 @@ export function Goals({ S }) {
   const gs = C.goals(S), ready = C.stageReady(S), ease = C.easeOf(S), gate = C.atGate(S), last = S.stage === 3, G3 = D.GATES[S.step];
   if (S.stage >= 4) return <article class="card ipo"><h4>已经上市</h4><p>市值 {yen(C.valuation(S))}，你持有 {Math.round(S.equity * 100)}%</p></article>;
   return <Sec id="goals" title={last ? `上市前第 ${S.step + 1} 关：${G3.name}` : `进入${D.STAGES[S.stage + 1].full}`} right={`${gs.filter(g => g.ok).length} / ${gs.length}`}><div class="card goals">{gs.map(g => <button type="button" key={g.k} id={`goal-${g.k}`} class={g.ok ? 'ok' : ''} onClick={() => g.k === 'rev' ? document.getElementById('rev-sec')?.scrollIntoView({ behavior: ui.calm ? 'auto' : 'smooth' }) : go(g.go)}><span class="tick">{g.ok && <Icon n="check" s={16} w={3} />}</span><span class="grow"><em>{g.name}<b>{gv(g, g.now)} / {gv(g, g.need)}</b></em><Meter v={Math.max(0, g.now)} max={g.need} c={g.ok ? SEM.good : BASE.ink2} h={8} /><small>{HINT[g.k]}</small></span><Icon n="right" s={16} /></button>)}</div>
-    {ease > 0 && <p class="cap">目标有一阵子没进展，投资人把门槛放宽到了原来的 {Math.round(100 - ease * 100)}%。</p>}
+    {S.met && <p class="cap">条件已经齐过一次，锁定了，之后营收滚出去也不会收回。什么时候往下走由你定。</p>}
+    {ease > 0 && !S.met && <p class="cap">目标有一阵子没进展，投资人把门槛放宽到了原来的 {Math.round(100 - ease * 100)}%。</p>}
     <Btn kind="main wide" id="advance" disabled={!ready} onClick={() => go(last ? gate ? 'gate' : 'ipo' : 'fund')}>{ready ? last ? gate ? `过${G3.name}` : '去敲钟' : '去见投资人' : last ? gate ? '条件齐了就能过关' : '条件齐了就能敲钟' : '条件齐了就能融资'}</Btn></Sec>;
 }
 function Revenue({ S, k }) {

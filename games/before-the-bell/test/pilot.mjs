@@ -3,15 +3,30 @@ import * as C from '../src/sim/core.js';
 import * as D from '../src/sim/data.js';
 import { choose, eventView } from '../src/sim/director.js';
 export const decide = (S, lazy) => { const v = eventView(S), ok = v.options.map((o, i) => [o, i]).filter(([o]) => !o.off); choose(S, lazy ? ok[ok.length - 1][1] : ok[0][1]); return v.id; };
-/** 五种打法：稳健、激进扩张、保守攒钱、懒散、不顾现金 */
+/** 五种打法：稳健、激进扩张、保守攒钱、懒散、不顾现金；再加一种只跟提示走的新手 */
 export const STYLES = {
   steady: { spend: 0.55, reserve: 3.2, hire: 2.6, inv: 0 },
   bold: { spend: 0.75, reserve: 2, hire: 1.8, inv: 1 },
   safe: { spend: 0.35, reserve: 5, hire: 4, inv: 0 },
   lazy: { spend: 0.55, reserve: 3.2, hire: 3, inv: 0, lazy: true },
   reckless: { spend: 0.8, reserve: 0.6, hire: 0.9, inv: 1 },
+  hint: { inv: 0, hint: true }, // 自己不拿主意，只点提示条
 };
+/** 照提示条做一步，返回局面有没有变。变不了的就收起，和玩家点叉一样 */
+export function follow(S) {
+  const n = C.nextStep(S), up = k => D.GEAR[k] && D.GEAR[k].levels[S.gear[k] + 1]; if (!n || (n.tone === 'calm' && !(n.act === 'gear' && S.cash * 0.55 > up(n.gear).up))) return false;
+  const sig = () => JSON.stringify([S.cash, S.projects.map(x => x.team), S.staff.length, S.stage, S.step, S.candidates.map(x => x.id), S.staff.map(x => [x.pay, x.away])]), was = sig(), crew = P => [...C.freeStaff(S), ...P.team.map(i => C.person(S, i))].filter(p => !(p.away > 0));
+  ({ fund: () => C.advance(S, 0), gate: () => C.passGate(S, 0), ipo: () => C.goPublic(S), team: () => C.raiseAll(S), company: () => 0,
+    orders: () => { const o = C.openOrders(S).filter(o => C.fitOf(S, o).ok).map(o => ({ o, r: C.fitOf(S, o) })).sort((a, b) => b.o.pay / b.r.days - a.o.pay / a.r.days)[0]; if (o) C.signOrder(S, o.o.id, o.r.ids); },
+    products: () => { const p = n.id === 'old' && S.products.find(p => p.fresh < 0.62 && !S.projects.some(x => x.product === p.id)), t = p ? p.track : D.TRACK_KEYS.filter(t => !S.products.some(p => p.track === t)).sort((a, b) => S.tracks[b].heat - S.tracks[a].heat)[0], j = C.productJob(S, t, p || undefined); C.startProduct(S, j, C.recommend(S, j).ids); },
+    hire: () => { const r = C.shortRole(S), c = C.openCands(S).find(c => c.role === r); if (c) C.hire(S, c.id); else C.hunt(S, r); },
+    gear: () => n.gear === 'perk' ? C.setPerk(S, S.perk + 1) : n.gear === 'party' ? C.party(S) : n.gear === 'move' ? C.moveOffice(S) : C.upgradeGear(S, n.gear),
+    project: () => { const P = S.projects.find(p => p.id === n.project); C.setTeam(S, P.id, C.recommend(S, P, { pool: crew(P), limit: P.due ? Math.max(1, (P.due - S.day) * 0.85) : null }).ids); },
+    person: () => { const p = C.person(S, n.person), w = n.want || C.bestFix(S, p); w === 'train' ? C.train(S, p.id) : w === 'raise' ? C.raise(S, p.id) : C.giveBreak(S, p.id); } })[n.act]();
+  const ok = sig() !== was; if (!ok) C.snooze(S, n.id); return ok;
+}
 export function act(S, style, spend, promised, st) {
+  if (STYLES[style].hint) { C.sweep(S); for (let i = 0; i < 8 && !S.event && S.stage < 4 && follow(S); i++) st.sign != null && st.sign++; return; }
   const Y = STYLES[style], fixed = C.monthly(S).fixed, free = () => C.freeStaff(S).filter(p => !p.rest); C.sweep(S);
   if (C.stageReady(S)) { if (C.atGate(S)) C.passGate(S, 0); else if (S.stage === 3) { C.goPublic(S); return; } else C.advance(S, Y.inv); }
   const making = S.projects.filter(p => p.kind === 'product').length;
