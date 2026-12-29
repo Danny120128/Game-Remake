@@ -10,7 +10,9 @@ for (const g of games) {
   execFileSync('python3', [path.join(root, 'tools/font.py'), dir], { stdio: 'inherit' });
   const N = path.join(root, 'node_modules/@fontsource/barlow-semi-condensed/files/barlow-semi-condensed-latin-');
   const fonts = `@font-face{font-family:"Smiley Sans";src:url(data:font/woff2;base64,${b64(path.join(dir, 'assets/head.woff2'))}) format("woff2");font-display:swap}` + [600, 700].map(w => `@font-face{font-family:"Barlow Semi Condensed";font-weight:${w};src:url(data:font/woff2;base64,${b64(`${N}${w}-normal.woff2`)}) format("woff2");font-display:swap}`).join('');
-  const css = (await build({ entryPoints: [path.join(dir, 'src/style.css')], minify: true, write: false, target: ['safari15'] })).outputFiles[0].text;
+  // 设计规范（src/design.js）里的颜色注入成 CSS 变量，界面和 3D 用同一份
+  const tokens = fs.existsSync(path.join(dir, 'src/design.js')) ? (await import(path.join(dir, 'src/design.js'))).cssVars() : '';
+  const css = tokens + (await build({ entryPoints: [path.join(dir, 'src/style.css')], minify: true, write: false, target: ['safari15'] })).outputFiles[0].text;
   const html = fs.readFileSync(path.join(dir, 'index.html'), 'utf8').replace('<!--CSS-->', () => `<style>${fonts}${css}</style>`).replace('<!--JS-->', () => `<script>${js.replace(/<\/script/gi, '<\\/script')}</script>`);
   fs.writeFileSync(path.join(out, 'index.html'), html); console.log(g, (html.length / 1024).toFixed(0) + ' KB');
 }

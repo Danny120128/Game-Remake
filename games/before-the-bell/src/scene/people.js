@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { Kit, paint } from './kit.js';
-import { lookOf, shirtOf } from '../looks.js';
+import { lookOf, outfitOf } from '../looks.js';
 
 const lerp = (a, b, t) => a + (b - a) * t;
 const armGeo = new Map(), legGeo = new Map();
@@ -8,7 +8,7 @@ const limb = (map, c, end, l, r) => { const key = c + end; if (!map.has(key)) { 
 
 export class Agent {
   constructor(p, roleColor) {
-    this.id = p.id; const L = lookOf(p.look), shirt = shirtOf(roleColor, L.tone, p.founder), pants = ['#2F3560', '#4B5280', '#3A3F55'][L.tone];
+    this.id = p.id; const L = lookOf(p.look), shirt = outfitOf(p.role, L.tone, p.founder).main, pants = ['#2F3560', '#4B5280', '#3A3F55'][L.tone];
     const root = this.root = new T.Group(), b = new Kit(), h = new Kit();
     // 身体
     b.box(0.36, 0.42, 0.26, shirt, 0, 0, 0, { r: 0.12 }); b.box(0.37, 0.1, 0.27, pants, 0, -0.03, 0, { r: 0.05 });

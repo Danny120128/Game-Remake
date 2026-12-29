@@ -6,7 +6,7 @@ import { play } from '../../../../shared/sound.js';
 export const disk = store('before-the-bell');
 export const G = { S: null, scene: null };
 // rev：玩家每做一件事就加一。提示条和预测靠它知道「局面被玩家改过了」，不用等时间走动。
-export const ui = { screen: 'title', slot: 0, tab: null, page: null, staff: null, modal: null, coach: 0, speed: 1, rev: 0, toasts: [], hover: null, ipo: 0, sound: disk.get('sound') ?? true, calm: disk.get('calm') ?? false, noDisk: false };
+export const ui = { screen: 'title', slot: 0, tab: null, page: null, staff: null, modal: null, coach: 0, speed: disk.get('speed') || 1, last: disk.get('speed') || 1, rev: 0, toasts: [], hover: null, ipo: 0, sound: disk.get('sound') ?? true, calm: disk.get('calm') ?? false, noDisk: false };
 const wideQ = matchMedia('(min-width:900px),(min-width:620px) and (max-height:520px)');
 export const narrow = () => !wideQ.matches; // 和 style.css 里的分界一致
 export const short = () => window.innerHeight <= 520;
@@ -19,6 +19,12 @@ export function useUI() { const [, f] = useReducer(x => x + 1, 0); useEffect(() 
 export const thinking = () => !!(G.S && (G.S.event || G.S.over || ui.staff || ui.modal || ui.tab || ui.coach));
 export const paused = () => !G.S || ui.speed === 0 || ui.screen !== 'game' || ui.ipo > 0 || thinking();
 export const SPEEDS = [0, 0.5, 1, 2]; // 每秒几天：暂停、1×、2×、4×
+/** 按速度键：列表开着时按任何一档，就是「看完了，继续」，先收起列表。选的档位会记住。 */
+export function setSpeed(v) {
+  if (v) { ui.last = v; disk.set('speed', v); if ((ui.tab || ui.staff) && !ui.coach && !ui.modal && !G.S.event) close(); }
+  set({ speed: v });
+}
+export const flipSpeed = () => setSpeed(ui.speed && !(ui.tab || ui.staff) ? 0 : ui.speed || ui.last);
 
 /** 玩家动作统一入口：执行、发声、存盘、刷新 */
 export function act(fn, sound = 'tap') { const r = fn(G.S); play(r !== false && r !== null ? sound : 'bad'); touch(); return r; }

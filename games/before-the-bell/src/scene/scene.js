@@ -96,7 +96,7 @@ export class Scene {
     const pg = P ? C.progress(P.needs) : 0, left = P && P.due ? Math.ceil(P.due - S.day) : null, key = P ? [P.id, Math.floor(pg * 200), left, P.sprint, P.team.length].join() : 'x'; if (key === b.key) return; b.key = key;
     c.clearRect(0, 0, W, H);
     if (!P) { c.fillStyle = '#F2F4FC'; c.fillRect(0, 0, W, H); c.setLineDash([16, 14]); c.strokeStyle = '#A9B0CE'; c.lineWidth = 6; rr(c, 26, 26, W - 52, H - 52, 22); c.stroke(); c.setLineDash([]); drawIcon(c, 'plus', W / 2 - 44, 84, 88, '#8890B5', 2.4); c.fillStyle = '#6A7196'; c.font = `46px ${FONT}`; c.textAlign = 'center'; c.fillText('空项目位', W / 2, 250); b.L.tex.needsUpdate = true; return; }
-    const T0 = D.TRACKS[P.track]; c.fillStyle = '#FFFFFF'; c.fillRect(0, 0, W, H); c.fillStyle = T0.color; c.fillRect(0, 0, W, 86); drawIcon(c, P.kind === 'order' ? P.track : 'products', 18, 17, 54, '#fff', 2.2);
+    const T0 = D.TRACKS[P.track]; c.fillStyle = '#FFFFFF'; c.fillRect(0, 0, W, H); c.fillStyle = '#3A4153'; c.fillRect(0, 0, W, 86); drawIcon(c, P.kind === 'order' ? P.track : 'products', 18, 17, 54, '#fff', 2.2);
     c.fillStyle = '#fff'; c.font = `44px ${FONT}`; c.textAlign = 'left'; let tt = P.title; while (c.measureText(tt).width > 440 && tt.length > 2) tt = tt.slice(0, -1); c.fillText(tt === P.title ? tt : tt.slice(0, -1) + '…', 86, 59);
     c.fillStyle = '#1B1B2F'; c.font = `700 124px ${NUM}`; c.fillText(Math.floor(pg * 100), 24, 210); const w = c.measureText(String(Math.floor(pg * 100))).width; c.font = `700 54px ${NUM}`; c.fillText('%', 30 + w, 210);
     c.textAlign = 'right'; if (left != null) { c.fillStyle = left < 0 ? '#E5383B' : left <= 4 ? '#E07A00' : '#4A5078'; c.font = `40px ${FONT}`; c.fillText(left < 0 ? `晚了 ${-left} 天` : `剩 ${left} 天`, W - 24, 150); } else { c.fillStyle = '#4A5078'; c.font = `40px ${FONT}`; c.fillText(P.kind === 'update' ? '新版本' : '自家产品', W - 24, 150); }
@@ -114,7 +114,7 @@ export class Scene {
     const P = S.products[i]; p.g.visible = i < C.productSlots(S); if (!p.g.visible) return; const track = P ? P.track : '';
     if (p.track !== track) { p.track = track; if (p.model) { p.g.remove(p.model); p.model.geometry.dispose(); p.model = null; } if (P) { p.model = new T.Mesh(trackModel(track), paint); p.model.castShadow = true; p.model.position.y = 0.6; p.g.add(p.model); } }
     const u = P ? Math.round(P.users) : 0, f = P ? Math.min(1, P.users / Math.max(1, C.demand(S, P))) : 0, key = P ? `${u >= 1000 ? Math.floor(u / 100) : u}|${Math.floor(f * 40)}|${P.fresh < 0.55}` : 'x'; if (key === p.key) return; p.key = key;
-    p.arc.geometry.dispose(); p.arc.geometry = new T.RingGeometry(0.78, 0.92, 40, 1, Math.PI / 2, P ? -Math.PI * 2 * Math.max(0.02, f) : Math.PI * 2); p.arc.material.side = T.DoubleSide; p.arc.material.color.set(P ? D.TRACKS[P.track].color : '#C3CAE2');
+    p.arc.geometry.dispose(); p.arc.geometry = new T.RingGeometry(0.78, 0.92, 40, 1, Math.PI / 2, P ? -Math.PI * 2 * Math.max(0.02, f) : Math.PI * 2); p.arc.material.side = T.DoubleSide; p.arc.material.color.set(P ? '#3A4153' : '#C3CAE2');
     const c = p.L.c; c.clearRect(0, 0, 256, 96); c.fillStyle = P ? '#1B1B2F' : '#FFFFFF'; rr(c, 6, 10, 244, 72, 36); c.fill(); c.textAlign = 'center'; c.textBaseline = 'middle';
     if (P) { drawIcon(c, 'team', 24, 24, 44, P.fresh < 0.55 ? '#FFB38A' : '#FFD93B', 2.4); c.fillStyle = '#fff'; c.font = `700 48px ${NUM}`; c.fillText(u >= 1e4 ? (u / 1e4).toFixed(1) + '万' : String(u), 152, 49); } else { c.fillStyle = '#4A5078'; c.font = `38px ${FONT}`; c.fillText('空展台', 128, 48); } p.L.tex.needsUpdate = true;
   }
