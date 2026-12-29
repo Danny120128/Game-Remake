@@ -1,8 +1,8 @@
 // 第一单的三步：点「项目」→ 挑一张 → 看清谁做、多久、收多少再签。签完直接看到它在做。
 // 说明写在面板里，跟着真实状态走：撤掉人就改口说「还没派人」，不会留下过期的圈和话。
 import { useLayoutEffect, useState } from 'preact/hooks';
-import { ui, set, disk, SEEN, emit } from './store.js';
-import { Icon } from './bits.jsx';
+import { set, disk, SEEN, carryOn } from './store.js';
+import { Btn } from './bits.jsx';
 import { play } from '../../../../shared/sound.js';
 
 export const endCoach = () => { disk.set('seen', SEEN); set({ coach: 0 }); };
@@ -14,7 +14,7 @@ export function CoachStaff({ who, f, fin, late, due, deposit }) {
   const n = who.length;
   return <Step n={2}>{!n ? '还没派人。点上面的头像，让人来做。' : !fin ? '这几个人做不完，换个人试试。' : late ? `要 ${Math.ceil(f.days)} 天，比期限晚 ${Math.ceil(f.days - due)} 天，迟交会扣钱。` : <>{n > 1 ? `${n} 个人` : who[0]}来做，约 {Math.ceil(f.days)} 天，赶得上期限。签约先收 ¥{deposit.toLocaleString('en-US')} 定金，剩下的做完再收。</>}</Step>;
 }
-export const CoachDoing = () => <Step n={3} skip={false}>签好了，定金已经到账。回办公室看着它往前走，或者直接快进到做完。</Step>;
+export const CoachDoing = () => <><Step n={3} skip={false}>签好了，定金已经到账。回办公室看着它往前走，或者直接快进到完成。</Step><div class="row next2 after"><Btn id="carry-on" icon="play" kind="gold" onClick={carryOn}>回办公室继续</Btn></div></>;
 
 /** 还没打开面板时，在「项目」上画一个圈 */
 export function CoachHome() {

@@ -31,7 +31,7 @@ function Race({ P, days, S }) { // 一条赛道：起点、现在、预计完成
 export function ProjectCard({ P, S, at }) {
   const f = useMemo(() => C.forecast(S, P, P.team, P.sprint), [P.id, P.sprint, ui.rev, Math.floor(S.day)]), ref = useRef(null);
   const gain = useMemo(() => C.sprintGain(S, P, P.team), [P.id, ui.rev, Math.floor(S.day)]);
-  useEffect(() => { if (at && ref.current) ref.current.scrollIntoView({ block: 'nearest' }); }, [at]);
+  useEffect(() => { if (at && ref.current && !ui.coach) ref.current.scrollIntoView({ block: 'nearest' }); }, [at]);
   const left = P.due ? Math.ceil(P.due - S.day) : null, late = P.due && S.day + f.days > P.due + 0.4, end = Number.isFinite(f.days) ? S.day + f.days : S.day;
   const rest = P.kind === 'order' ? Math.max(0, C.payTotal(S, P, f.q, end) - P.paid) : 0;
   return <article class={`card ${at ? 'hot' : ''}`} id={`project-${P.id}`} ref={ref}>
@@ -92,7 +92,7 @@ export function Orders({ S, page }) {
       {ui.coach === 2 && <CoachDoing />}
       {S.projects.map(P => <ProjectCard key={P.id} P={P} S={S} at={page.at === P.id} />)}
       {!S.projects.length && <div class="empty"><p>手上没有项目。{live.length ? `有 ${live.length} 张新订单在等。` : ''}</p>{live.length > 0 && <Btn onClick={() => go('orders')}>看新订单</Btn>}</div>}
-      {S.projects.length > 0 && <div class="row next2"><Btn id="carry-on" icon="play" kind={ui.coach === 2 ? 'gold' : ''} onClick={carryOn}>回办公室继续</Btn></div>}
+      {S.projects.length > 0 && ui.coach !== 2 && <div class="row next2 after"><Btn id="carry-on" icon="play" onClick={carryOn}>回办公室继续</Btn></div>}
       {S.projects.length >= cap ? <div class="card note"><Icon n="lock" /><p class="grow">{cap} 个项目位都用上了。升级协作区可以同时做更多。</p><Btn onClick={() => jump('项目', 'gear', 'meet')}>看协作区</Btn></div> : S.projects.length > 0 && !ui.coach && <p class="cap">最多同时做 {cap} 个项目，还空 {cap - S.projects.length} 个，{free ? `${free} 个人有空` : '不过人都在忙'}。</p>}
       <Receipts S={S} />
     </> : <>

@@ -1,10 +1,10 @@
-// 自动试玩：五种打法加「只跟提示」各跑一批局，检查平衡和不变量。用法 node bots.mjs [局数=20] [打法] [v 详细] [md 输出表格]
+// 自动试玩：五种会玩的打法，加「看提示和目标」「新手」，各跑一批局，检查平衡和不变量。用法 node bots.mjs [局数=20] [打法] [v 详细] [md 输出表格]
 import * as C from '../src/sim/core.js';
 import * as D from '../src/sim/data.js';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { act, decide, STYLES } from './pilot.mjs';
-const ALL = Object.keys(STYLES), NAME = { steady: '稳健', bold: '激进', safe: '保守', lazy: '懒散', reckless: '莽撞', hint: '只跟提示' };
+const ALL = Object.keys(STYLES), NAME = { steady: '稳健', bold: '激进', safe: '保守', lazy: '懒散', reckless: '莽撞', hint: '看提示和目标', novice: '新手' };
 const args = process.argv.slice(2), only = args.find(a => ALL.includes(a)), N = +args.find(a => /^\d+$/.test(a)) || 20, verbose = args.includes('v'), part = args.find(a => a.startsWith('p=')), json = args.includes('json');
 if (!only) { // 每种打法拆成两个进程同时跑，再合起来统计
   const run = (s, p) => new Promise(r => { const c = spawn(process.execPath, [fileURLToPath(import.meta.url), String(N), s, 'json', `p=${p}`], { stdio: ['ignore', 'pipe', 'inherit'] }); let o = ''; c.stdout.on('data', d => o += d); c.on('close', () => r(JSON.parse(o))); });
@@ -39,7 +39,7 @@ function play(style, seed) {
   while (!S.over && S.stage < 4 && S.day < 2600) {
     if (S.event) { const e = S.event.id; if (cds[e] != null && S.day - cds[e] < 179.9) problems.push(`${style}#${seed} 事件 ${e} 隔 ${Math.round(S.day - cds[e])} 天又来`); cds[e] = S.day; const id = decide(S, STYLES[style].lazy); seen[id] = (seen[id] || 0) + 1; st.ev++; }
     C.tick(S, 0.1);
-    if (Math.floor(S.day * 10) % 20 === 0) {
+    if (Math.floor(S.day * 10) % 20 === 0 && !S.event) {
       act(S, style, 0, promised, st); check(S, `${style}#${seed}`);
       pd += S.staff.length; idle += C.freeStaff(S).filter(p => !p.rest && p.role !== 'biz').length;
       if (S.stage >= 1 && S.stage < 4) { const k = S.stage; share[k] ||= [0, 0]; share[k][0] += C.sum(S.prod90); share[k][1] += C.rev90(S); share.end = C.share90(S); }

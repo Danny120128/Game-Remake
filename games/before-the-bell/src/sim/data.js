@@ -170,7 +170,7 @@ export const NEED = [
   { done: 10, rep: 46, heads: 4 },
   { heads: 7, rev: 510000, prod: 1 },
   { heads: 12, rev: 1550000, users: 16000, mood: 60 },
-  [{ heads: 20, rev: 4000000, users: 100000 }, { senior: 20, patent: 23, mood: 68 }, { rev: 13000000, profit: 8500000, share: 50 }],
+  [{ heads: 18, rev: 3600000, users: 80000 }, { senior: 17, patent: 21, mood: 68 }, { rev: 9500000, profit: 5600000, share: 50 }],
 ];
 /** 上市评级：身价（百万）× 速度系数 */
 export const RANKS = [[360, 'S', '时代公司'], [240, 'A', '行业头部'], [140, 'B', '稳稳当当'], [-1, 'C', '有惊无险']];

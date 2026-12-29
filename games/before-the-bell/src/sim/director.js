@@ -106,7 +106,7 @@ export function applyFx(S, f) {
     case 'party': S.partyUntil = S.day + f.v; break;
     case 'flag': (S.flags ||= {})[f.f] = { day: S.day, who: f.who }; break;
     case 'unflag': if (S.flags) delete S.flags[f.f]; break;
-    case 'join': { const c = C.makePerson(S, f.role, f.skill, { mood: 82, look: f.look }); c.pay = Math.round(D.marketPay(c.skill) * 0.8 / 100) * 100; C.join(S, c); C.note(S, 'people', `${c.name}加入了`, { person: c.id }); break; }
+    case 'join': { if (C.seatsFree(S) <= 0) break; const c = C.makePerson(S, f.role, f.skill, { mood: 82, look: f.look }); c.pay = Math.round(D.marketPay(c.skill) * 0.8 / 100) * 100; C.join(S, c); C.note(S, 'people', `${c.name}加入了`, { person: c.id }); break; }
   }
 }
 export function choose(S, i) {

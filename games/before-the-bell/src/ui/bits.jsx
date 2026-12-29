@@ -82,7 +82,7 @@ export function useWidth() { const r = useRef(null), [w, set] = useState(320); u
 export const Btn = ({ kind = '', icon, children, ...p }) => <button type="button" class={`btn ${kind}`} {...p}>{icon && <Icon n={icon} s={18} />}<span>{children}</span></button>;
 export const Sec = ({ title, right, children, id }) => <section class="sec" id={id}><header><h3>{title}</h3>{right != null && <span>{right}</span>}</header>{children}</section>;
 /** 花钱之前先看：现金还能撑多久，花完变成多久 */
-export function Run({ S, once = 0, per = 0, plain }) { const a = C.runway(S), b = C.runwayAfter(S, once, per), k = b < 3 ? 'bad' : b < 6 ? 'warn' : '', x = months(a), y = months(b); return <span class={`run ${k} ${plain ? 'plain' : ''}`}><Icon n="clock" s={14} w={2.4} />现金能撑 {x === y ? <b>{y}</b> : <>{x} → <b>{y}</b></>}</span>; }
+export function Run({ S, once = 0, per = 0, plain }) { if (once > 0 && S.cash < once) return <span class="run bad"><Icon n="clock" s={14} w={2.4} />现金有 {yen(S.cash)}，还差 {yen(once - S.cash)}</span>; const a = C.runway(S), b = C.runwayAfter(S, once, per), k = b < 3 ? 'bad' : b < 6 ? 'warn' : '', x = months(a), y = months(b); return <span class={`run ${k} ${plain ? 'plain' : ''}`}><Icon n="clock" s={14} w={2.4} />现金能撑 {x === y ? <b>{y}</b> : <>{x} → <b>{y}</b></>}</span>; }
 /** 折起来的一节：标题和一句结论一直看得见，细节点开才有。at 让外面的链接能直接打开它 */
 export function Fold({ id, title, right, open, children }) { const r = useRef(null); useEffect(() => { if (open && r.current) { r.current.open = true; r.current.scrollIntoView({ block: 'start', behavior: 'auto' }); } }, [open]); return <details class="fold" id={id} ref={r}><summary><h3>{title}</h3><span>{right}</span><Icon n="right" s={16} w={2.6} /></summary><div class="inside">{children}</div></details>; }
 /** 几个选项并排，选中一个 */

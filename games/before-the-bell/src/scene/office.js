@@ -155,7 +155,7 @@ export function buildOffice(level, gear, L, name = '') {
   wall(W + T0, 0, -hd, 0); wall(D, -hw, 0, Math.PI / 2);
 
   /* 门 */
-  const dz = L.door.z; k.box(0.24, 1.86, 1.12, level === 3 ? M.walnut : level === 2 ? M.graphite : M.oakDark, -hw, 0, dz, { r: 0.02, s: level > 1 ? 'metal' : 'matte' }); k.box(0.28, 1.76, 0.94, level > 1 ? '#A9BBC4' : level ? M.white : M.fabricDark, -hw, 0, dz, { r: 0.012, s: 'satin' }); if (level < 2) k.box(0.3, 0.62, 0.42, '#B9CBD3', -hw, 0.98, dz, { r: 0.02, s: 'satin' }); k.box(0.05, level > 1 ? 0.6 : 0.03, 0.03, M.metal, -hw + 0.18, level > 1 ? 0.6 : 0.82, dz - 0.36, { r: 0.01, s: 'metal' }); k.box(0.7, 0.018, 0.95, M.fabricDark, -hw + 0.6, 0, dz, { r: 0.006, s: 'cloth' });
+  const dz = L.door.z; k.box(0.24, 1.86, 1.12, level === 3 ? M.walnut : level === 2 ? M.graphite : M.oakDark, -hw, 0, dz, { r: 0.02, s: level > 1 ? 'metal' : 'matte' }); k.box(0.28, 1.76, 0.94, level > 1 ? '#A9BBC4' : level ? M.white : M.fabricDark, -hw, 0, dz, { r: 0.012, s: 'satin' }); if (level < 2) k.box(0.3, 0.62, 0.42, '#B9CBD3', -hw, 0.98, dz, { r: 0.02, s: 'satin' }); k.box(0.05, level > 1 ? 0.6 : 0.03, 0.03, M.metal, -hw + 0.18, level > 1 ? 0.6 : 0.82, dz - 0.36, { r: 0.01, s: 'metal' }); k.box(0.7, 0.018, 0.95, M.fabricDark, -hw + 0.6, 0, dz, { r: 0.006, s: 'cloth' }); k.box(0.055, 0.021, 0.95, BRAND.main, -hw + 0.87, 0, dz, { r: 0.004, s: 'cloth' });
   hit({ type: 'hire' }, -hw + 0.1, 0, dz, 0.8, 2, 1.3);
 
   /* 各级办公室自己的东西 */

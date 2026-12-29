@@ -47,9 +47,9 @@ export class Scene {
   }
   camera(dt) {
     if (!this.fit) this.computeFit(); const F = this.fit, k = this.snap ? 1 : 1 - Math.pow(0.002, dt), v = this.v; this.snap = false;
-    const a = this.focus && this.agents.get(this.focus), on = a && a.on, z = this.zoom * (on && this.zoom < 1.3 ? 1.45 : 1);
+    const a = this.focus && this.agents.get(this.focus), on = a && a.on, q = !on && this.glance && this.glance.until > this.t && this.zoom < 1.3 && !this.mode ? this.glance : null, z = this.zoom * (on && this.zoom < 1.3 ? 1.45 : q ? 1.3 : 1);
     v.dist = lerp(v.dist, F.dist / z, k); v.dx = lerp(v.dx, this.w / 2 - F.cx, k); v.dy = lerp(v.dy, this.h / 2 - F.cy, k);
-    const tg = new T.Vector3().copy(F.mid).multiplyScalar(z > 1 ? 1 / z : 1); if (on) tg.lerp(new T.Vector3(a.root.position.x, 0.6, a.root.position.z), 0.75);
+    const tg = new T.Vector3().copy(F.mid).multiplyScalar(z > 1 ? 1 / z : 1); if (on) tg.lerp(new T.Vector3(a.root.position.x, 0.6, a.root.position.z), 0.75); else if (q) tg.lerp(new T.Vector3(q.x, 0.6, q.z), 0.55);
     tg.x += this.panX; tg.z += this.panZ; if (this.mode === 'bell') tg.x += BX;
     this.tg = this.tg || tg.clone(); this.tg.lerp(tg, k);
     this.cam.position.copy(this.look()).multiplyScalar(v.dist).add(this.tg); this.cam.lookAt(this.tg);
@@ -82,9 +82,14 @@ export class Scene {
     this.grid = new Grid(L, this.off.block); this.fit = null; this.spots = [[L.door.x + 1.5, L.door.z - 0.5], [0.2, L.hd - 0.7], [-0.6, -L.hd + 1.7], [L.hw - 1.0, 0.2]].map(q => this.grid.free(...q));
     drop(this.boards); this.boards = L.boards.slice(0, C.parallel(S)).map(makeBoard); drop(this.pods); this.pods = L.products.map(makePod); for (const x of [...this.boards, ...this.pods]) s.add(x.g);
     const q = this.sun.shadow.camera, R = Math.hypot(L.hw, L.hd) + 1.2; q.left = q.bottom = -R; q.right = q.top = R; q.updateProjectionMatrix(); this.lamp.position.set(-0.4, WALL[lv] + 0.5, 0.6); this.lamp.distance = Math.hypot(L.hw, L.hd) * 1.75;
-    for (const a of this.agents.values()) { a.seat = null; a.want = ''; a.path = []; if (!first && this.lastOffice !== lv) a.root.position.set(L.out.x + Math.random() * 1.6, 0, L.out.z + (Math.random() - 0.5)); }
+    const moved = !first && this.lastOffice !== lv; for (const a of this.agents.values()) { a.seat = null; a.want = ''; a.path = []; if (moved) { a.root.position.set(L.out.x, 0, L.out.z); this.queue(a, Math.min(0.55, 7 / this.agents.size)); } }
     if (this.cat) { const p = this.grid.free(L.lounge.x - 0.6, L.lounge.z + 0.5); this.cat.root.position.set(p.x, 0, p.z); this.cat.path = []; } this.lastOffice = lv; if (first) this.snap = true;
   }
+  /** 进门排队：一个一个来，不在门口叠成一团 */
+  queue(a, gap = 0.55) { this.door = Math.max(this.door || 0, this.t); a.wait = this.door; this.door += gap; a.on = a.root.visible = false; if (a.bub) a.bub.visible = false; }
+  /** 镜头凑近看一眼，一会儿自己回来。玩家自己放大过、或关了动画就不动 */
+  peek(x, z, s = 2.8) { if (!this.calm) this.glance = { x, z, until: this.t + s }; }
+  boardAt(slot) { const b = this.L && this.L.boards[clamp(slot, 0, this.boards.length - 1)]; if (!b || this.mode === 'bell') return null; const v = new T.Vector3(b.x, 1.5, b.z).project(this.cam); return { x: (v.x + 1) / 2 * this.w, y: (1 - v.y) / 2 * this.h }; }
   traffic() {
     this.cars = [M.white, M.graphite, M.steel, M.cream].map((c, i) => { const m = new T.Mesh(carGeo(c), paint); m.castShadow = true; m.userData = { v: (i % 2 ? -1 : 1) * (2.8 + i * 0.45), x: -30 + i * 17, lane: i % 2 ? -0.72 : 0.72 }; this.s.add(m); return m; });
     this.drones = [M.white, M.graphite].map(c => { const m = new T.Mesh(droneGeo(c), paint); this.s.add(m); return m; });
@@ -92,8 +97,9 @@ export class Scene {
   /** 经营事件 → 画面反应 */
   play(n, S) {
     const L = this.L, F = this.fx; if (!L || this.mode === 'bell') return;
-    if (n.fx === 'deliver' || n.fx === 'launch') { const b = L.boards[clamp(n.slot ?? 0, 0, this.boards.length - 1)]; F.coinsAt(b.x, b.z + 0.6, n.fx === 'deliver' ? 18 : 6); F.confetti(b.x, b.z + 0.8, n.fx === 'launch' ? 120 : 40); for (const id of n.team || []) { const a = this.agents.get(id); if (a) a.cheer = 1.8; } }
+    if (n.fx === 'deliver' || n.fx === 'launch') { const b = L.boards[clamp(n.slot ?? 0, 0, this.boards.length - 1)]; F.coinsAt(b.x, b.z + 0.6, n.fx === 'deliver' ? 18 : 6); F.confetti(b.x, b.z + 0.8, n.fx === 'launch' ? 120 : 40); const w = this.boards[clamp(n.slot ?? 0, 0, this.boards.length - 1)]; if (w && n.title) { w.flash = n.title; w.flashEnd = this.t + 2.8; } if (n.pod != null) { const p = L.products[n.pod]; if (p) { F.confetti(p.x, p.z, 60, 1.2, 1.6); if (!n.pod) this.peek(p.x + 0.8, p.z, 3.4); } } for (const id of n.team || []) { const a = this.agents.get(id); if (a) a.cheer = 1.8; } }
     else if (n.fx === 'stage' || n.fx === 'move') { F.confetti(0, 0, 220, 3, 5); for (const a of this.agents.values()) a.cheer = 2.6; }
+    else if (n.fx === 'join') { F.confetti(L.door.x + 0.7, L.door.z, S.staff.length === 2 ? 70 : 14, 1.6, 1.4); if (S.staff.length === 2) { this.peek(L.door.x + 1.6, L.door.z - 0.4, 3.2); for (const a of this.agents.values()) a.cheer = 1.6; } }
     else if (n.fx === 'party') F.confetti(L.lounge.x, L.lounge.z, 110, 2, 3);
     else if (n.fx === 'patent') F.confetti(L.meet.x, L.meet.z, 40, 1.5, 2);
     else if (n.fx === 'gear') { const p = n.gear === 'server' ? L.server : n.gear === 'lounge' ? L.lounge : n.gear === 'meet' ? L.meet : L.seats[0]; F.confetti(p.x, p.z, 50, 1.4, 2.4); }
@@ -115,7 +121,7 @@ export class Scene {
     if (this.city) { const show = !this.demo || this.w < 900; this.city.userData.road.visible = show; this.cars.forEach(c => c.visible = show); this.drones[0].visible = show; }
     if (S) {
       const key = [S.gid, S.office, ...D.GEAR_KEYS.map(k => S.gear[k])].join(); if (key !== this.key && !bell) { this.key = key; this.build(S); }
-      if (!bell) { this.people(S, dt); if ((this.tk = (this.tk || 0) + dt) > 0.18 || this.snap) { this.tk = 0; this.boards.forEach(b => drawBoard(b, S)); this.pods.forEach((p, i) => drawPod(p, i, S)); this.screens(S); this.leds(S); } if (running) this.output(S, dt); this.kitty(S, dt); }
+      if (!bell) { this.people(S, dt); if ((this.tk = (this.tk || 0) + dt) > 0.18 || this.snap) { this.tk = 0; this.boards.forEach(b => { if (b.flash && this.t > b.flashEnd) b.flash = null; drawBoard(b, S); }); this.pods.forEach((p, i) => drawPod(p, i, S)); this.screens(S); this.leds(S); } if (running) this.output(S, dt); this.kitty(S, dt); }
       this.light(dt, bell, S.projects.some(p => p.sprint && p.team.length));
     }
     let n = 0; const o = this.o; for (const a of this.agents.values()) {
@@ -146,8 +152,9 @@ export class Scene {
     let ri = 0, pi = 0, ci = 0; const taken = new Set([...this.agents.values()].map(a => a.seat).filter(x => x != null)), live = L.products.filter((_, i) => S.products[i]);
     for (const p of S.staff) {
       let a = this.agents.get(p.id);
-      if (!a) { a = new Agent(p); a.root.position.set(L.out.x, 0, L.out.z); this.agents.set(p.id, a); this.s.add(a.root); a.bub = new T.Sprite(this.mats.rest); a.bub.scale.set(0.5, 0.5625, 1); a.bub.visible = false; a.bub.renderOrder = 6; this.s.add(a.bub); const d = a.dispose.bind(a); a.dispose = () => { this.s.remove(a.bub); d(); }; if (this.instant) a.jump = true; }
+      if (!a) { a = new Agent(p); a.root.position.set(L.out.x, 0, L.out.z); this.agents.set(p.id, a); this.s.add(a.root); a.bub = new T.Sprite(this.mats.rest); a.bub.scale.set(0.5, 0.5625, 1); a.bub.visible = false; a.bub.renderOrder = 6; this.s.add(a.bub); const d = a.dispose.bind(a); a.dispose = () => { this.s.remove(a.bub); d(); }; if (this.instant) a.jump = true; else this.queue(a); }
       if (a.seat == null) { for (let i = 0; i < L.seats.length; i++) if (!taken.has(i)) { a.seat = i; taken.add(i); break; } if (a.seat == null) a.seat = 0; }
+      if (a.wait) { if (a.wait > this.t) continue; a.wait = 0; a.want = ''; }
       const st = C.doing(S, p), duty = st === 'duty' ? C.dutyOf(S, p) : '', seat = L.seats[a.seat]; let want = st + duty + a.seat, to = seat, face = seat.dir, act = st;
       if (duty) { act = { lab: 'think', brand: 'type', train: 'read' }[duty] || 'type'; if (duty === 'care' && live.length) { const i = ci++, q = live[i % live.length], up = i >= live.length; to = { x: q.x + (up ? 0.35 : 0.98), z: q.z + (up ? 0.92 : 0.15) }; face = Math.atan2(q.x - to.x, q.z - to.z); act = 'care'; want += i; } }
       if (st === 'rest') { const i = ri++ % L.rest.length; to = L.rest[i]; face = to.face; want += i; }

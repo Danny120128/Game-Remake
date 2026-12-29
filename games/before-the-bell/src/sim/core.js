@@ -364,16 +364,16 @@ function deliver(S, P) {
     receipt(S, P, { q, qm: payMul(q), price: P.pay, deposit: P.paid, rest, total: P.paid + rest, onTime, late: onTime ? 0 : Math.floor(S.day - P.due), cut: 1 - lateMul(S, P), rep: S.rep - rep0 });
     if (P.term === 'care') S.contracts.push({ from: P.client, title: P.title, fee: Math.round(P.pay * 0.06 / 100) * 100, left: 6, next: S.day + D.MONTH });
     S.lastDone = { title: P.title, q, client: P.client, track: P.track, tier: P.tier, day: S.day, onTime };
-    note(S, onTime ? 'cash' : 'bad', onTime ? `「${P.title}」交付，品质 ${q}，尾款到账` : `「${P.title}」晚交了，尾款被扣`, { amount: rest, fx: 'deliver', slot: P.slot, team: P.team });
+    note(S, onTime ? 'cash' : 'bad', onTime ? `「${P.title}」交付，品质 ${q}，尾款到账` : `「${P.title}」晚交了，尾款被扣`, { amount: rest, fx: 'deliver', slot: P.slot, team: P.team, title: P.title });
   } else if (P.kind === 'product') {
     const n = S.products.filter(x => x.track === P.track).length;
     const pd = { id: uid(S), track: P.track, name: P.title, q, fresh: 1, ver: 1, users: launchUsers(S, P.track, q), born: S.day, hist: [0], cut: 1, size, n };
     S.products.push(pd); mile(S, `「${pd.name}」上线`); receipt(S, P, { q, users: pd.users, product: pd.id });
-    note(S, 'good', `「${pd.name}」上线了，品质 ${q}`, { tab: 'products', fx: 'launch', slot: P.slot, team: P.team });
+    note(S, 'good', `「${pd.name}」上线了，品质 ${q}`, { tab: 'products', fx: 'launch', slot: P.slot, team: P.team, title: pd.name, pod: S.products.length - 1 });
   } else {
     const pd = S.products.find(x => x.id === P.product);
     if (pd) { const was = pd.q; pd.ver++; pd.fresh = 1; pd.q = updatedQ(pd.q, q); receipt(S, P, { q: pd.q, was, ver: pd.ver, product: pd.id }); }
-    note(S, 'good', `「${pd ? pd.name : P.title}」更新到第 ${pd ? pd.ver : 2} 版`, { tab: 'products', fx: 'launch', slot: P.slot, team: P.team });
+    note(S, 'good', `「${pd ? pd.name : P.title}」更新到第 ${pd ? pd.ver : 2} 版`, { tab: 'products', fx: 'launch', slot: P.slot, team: P.team, title: P.title });
   }
 }
 
@@ -460,7 +460,7 @@ export function hire(S, id) {
   const c = S.candidates.find(x => x.id === id), fee = c ? c.pay : 0;
   if (!c || c.hired || seatsFree(S) <= 0 || S.cash < fee) return false;
   c.hired = true; const p = { ...c, mood: 68 }; delete p.hired; money(S, -fee, 'invest'); join(S, p);
-  note(S, 'people', `${p.name}入职，${D.ROLES[p.role].name}`, { person: p.id }); return true;
+  note(S, 'people', `${p.name}入职，${D.ROLES[p.role].name}`, { person: p.id, fx: 'join' }); return true;
 }
 export const huntCost = S => [6000, 12000, 25000, 45000, 45000][S.stage];
 /** 定向猎聘：没有空位、钱不够都不收费 */

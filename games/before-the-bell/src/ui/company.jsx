@@ -23,10 +23,11 @@ export function Goals({ S }) {
   const at = g => g.k === 'rev' ? go('rev') : g.k === 'profit' ? go('profit') : g.k === 'senior' ? jump('公司', 'senior') : jump('公司', TO[g.go] || g.go);
   return <Sec id="goals" title={last ? `上市前第 ${S.step + 1} 关：${G3.name}` : `下一站：${D.STAGES[S.stage + 1].name}`} right={`${gs.filter(g => g.ok).length} / ${gs.length}`}>
     <p class="cap">{last ? `三关是规模、质量、盈利，过完就能敲钟。` : R.is}{!last && R.gain ? `到那时：${R.gain}` : ''} <button type="button" class="link in" id="open-guide" onClick={() => go('guide')}>看懂创业路线</button></p>
+    {ready && <Btn kind="main wide" id="advance" onClick={() => go(last ? gate ? 'gate' : 'ipo' : 'fund')}>{last ? gate ? `过${G3.name}` : '去敲钟' : `进入${D.STAGES[S.stage + 1].full}`}</Btn>}
     <div class="card goals">{gs.map(g => <button type="button" key={g.k} id={`goal-${g.k}`} class={g.ok ? 'ok' : ''} onClick={() => at(g)}><span class="tick">{g.ok && <Icon n="check" s={16} w={3} />}</span><span class="grow"><em>{g.name}<b>{gv(g, g.now)} / {gv(g, g.need)}</b></em><Meter v={Math.max(0, g.now)} max={g.need} c={g.ok ? SEM.good : BASE.ink2} h={8} /><small>{!g.ok && !S.met && <b class="lack">{lack(g)}。</b>}{HINT[g.k]}</small></span><Icon n="right" s={16} /></button>)}</div>
     {S.met && <p class="cap">条件已经齐过一次，锁定了，之后营收滚出去也不会收回。什么时候往下走由你定。</p>}
     {ease > 0 && !S.met && <p class="cap">有一阵子没进展，投资人把门槛放宽到了原来的 {Math.round(100 - ease * 100)}%。</p>}
-    <Btn kind="main wide" id="advance" disabled={!ready} onClick={() => go(last ? gate ? 'gate' : 'ipo' : 'fund')}>{ready ? last ? gate ? `过${G3.name}` : '去敲钟' : `进入${D.STAGES[S.stage + 1].full}` : last ? gate ? '条件齐了就能过关' : '条件齐了就能敲钟' : '条件齐了就能往前走'}</Btn></Sec>;
+    </Sec>;
 }
 /** 账户是负的：把倒计时、缺口、期限前能进的钱摆在一起，不承诺接一单就能救回来 */
 function Crisis({ S, out }) {
@@ -60,7 +61,7 @@ export function Company({ S, page }) {
   const [more, setMore] = useState(false), p90 = C.rev90(S) - C.cost90(S), mName = cur === S.cur ? '本月' : '上月';
   const flow = (name, rows, tot, c) => <><div class="row flowh"><span class="grow">{name}</span><b>{yen(tot)}</b></div><div class="bars">{rows.filter(r => cur[r[0]] > 0).map(r => <div key={r[0]}><span>{r[1]}</span><Meter v={cur[r[0]]} max={mx} c={c} h={10} /><b>{wan(cur[r[0]])}</b></div>)}</div></>;
   return <>
-    {(S.cash < 0 || out.low < 0) && <Crisis S={S} out={out} />}
+    {(S.cash < 0 || out.pts.some(p => p[1] < 0 && p[0] <= 45)) && <Crisis S={S} out={out} />}
     <Goals S={S} />
     <Sec title="公司现在怎么样"><div class="kpis"><button type="button" id="kpi-money" onClick={() => go('money')}><small>现金还能撑</small><b class={run < 3 ? 'bad' : ''}>{Number.isFinite(run) ? months(run) : '不用愁'}</b></button><button type="button" id="kpi-month" onClick={() => set({ page: { open: 'month' } })}><small>{mName}现金进出</small><b>{signed(inc - exp)}</b></button><button type="button" id="kpi-rev" onClick={() => go('rev')}><small>近 90 天营收</small><b>{yen(C.rev90(S))}</b></button><button type="button" id="kpi-profit" onClick={() => go('profit')}><small>近 90 天赚的钱</small><b class={p90 < 0 ? 'bad' : ''}>{yen(p90)}</b></button></div></Sec>
     <Fold id="f-money" title="现金还能撑多久" right={Number.isFinite(run) ? months(run) : '产品收入够付开支'} open={open === 'money'}><CashChart S={S} out={out} /><p class={`cap ${out.low < 0 ? 'bad' : ''}`}>{out.low < 0 ? '照现在的项目推算，90 天内账户会见底。' : out.drops.length ? '虚线是推算，圆点是预计交付、尾款到账的日子。' : '手上没有待收的尾款，虚线只剩固定开支。'}</p>

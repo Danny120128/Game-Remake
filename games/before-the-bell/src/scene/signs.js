@@ -22,8 +22,11 @@ export function makeBoard(p, i) {
 }
 export function drawBoard(b, S) {
   const P = S.projects.find(p => p.slot === b.i), c = b.L.c, W = 640, H = 400; b.hit.userData.pick = P ? { type: 'project', id: P.id } : { type: 'board', i: b.i };
-  const pg = P ? C.progress(P.needs) : 0, left = P && P.due ? Math.ceil(P.due - S.day) : null, key = P ? [P.id, Math.floor(pg * 200), left, P.sprint, P.team.length].join() : 'x'; if (key === b.key) return; b.key = key;
+  const pg = P ? C.progress(P.needs) : 0, left = P && P.due ? Math.ceil(P.due - S.day) : null, key = b.flash ? 'done' : P ? [P.id, Math.floor(pg * 200), left, P.sprint, P.team.length].join() : 'x'; if (key === b.key) return; b.key = key;
   c.textBaseline = 'alphabetic'; c.fillStyle = '#FFFFFF'; c.fillRect(0, 0, W, H);
+  if (b.flash) { // 刚做完：先让人看清楚哪一单结束了，再擦掉换下一单
+    c.fillStyle = SEM.good; c.fillRect(0, 0, W, H); drawIcon(c, 'check', W / 2 - 62, 62, 124, '#fff', 2.6); c.fillStyle = '#fff'; c.textAlign = 'center'; c.font = `50px ${FONT}`; let t = b.flash; while (c.measureText(t).width > W - 70 && t.length > 2) t = t.slice(0, -1); c.fillText(t, W / 2, 268); c.font = `42px ${FONT}`; c.fillText('做完了', W / 2, 332); b.L.tex.needsUpdate = true; return;
+  }
   if (!P) { c.setLineDash([14, 13]); c.strokeStyle = '#CDD1D9'; c.lineWidth = 5; rr(c, 30, 30, W - 60, H - 60, 24); c.stroke(); c.setLineDash([]); drawIcon(c, 'plus', W / 2 - 42, 100, 84, BASE.mute, 2.2); c.fillStyle = BASE.dim; c.font = `46px ${FONT}`; c.textAlign = 'center'; c.fillText('空项目位', W / 2, 262); b.L.tex.needsUpdate = true; return; }
   c.fillStyle = BASE.ink; c.fillRect(0, 0, W, 92); drawIcon(c, P.kind === 'order' ? P.track : 'products', 22, 19, 54, '#fff', 2.1);
   c.fillStyle = '#fff'; c.font = `46px ${FONT}`; c.textAlign = 'left'; let tt = P.title; while (c.measureText(tt).width > 508 && tt.length > 2) tt = tt.slice(0, -1); c.fillText(tt === P.title ? tt : tt.slice(0, -1) + '…', 94, 62);
