@@ -2,7 +2,7 @@
 import * as D from './data.js';
 import { maybeEvent, applyFx, wan, EVENTS } from './director.js';
 
-export const VERSION = 2;
+export const VERSION = 3;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 /* ---------- 随机数：状态存在存档里，同一个种子结果可复现 ---------- */
@@ -31,6 +31,7 @@ export function newGame({ company = '新芽科技', founder = 'dev', me = '你',
     dir: { last: 0, lastBad: -60, cd: {}, n: {} }, months: [], cur: blankMonth(0),
     rev90: Array(90).fill(0), prod90: Array(90).fill(0), cost90: Array(90).fill(0), books: [], best: { v: 0, day: 0 },
     stat: { delivered: 0, onTime: 0, late: 0, hired: 0, left: 0, best: 0, raised: 0, milestones: [] }, news: [], nid: 0, trail: [],
+    receipts: [], autoLog: [], out90: blankOut(), paid: false, quiet: 0,
   };
   S.nameI = Math.floor(rnd(S) * D.NAME_SPACE);
   D.TRACK_KEYS.forEach((k, i) => { S.tracks[k] = { heat: 1, goal: range(S, 0.8, 1.25), exp: 0, hist: Array(8).fill(1), next: 20 + i * 18 }; });
@@ -41,18 +42,35 @@ export function newGame({ company = '新芽科技', founder = 'dev', me = '你',
   mile(S, `${company}在车库里开张`);
   return S;
 }
-/** 旧版存档补上新版才有的字段，数值原样保留。返回 null 表示读不懂。 */
+/** 旧版存档一级一级补上新字段，现金、人、项目原样保留。返回 null 表示读不懂。 */
 export function migrate(S) {
   if (!S || typeof S !== 'object' || !Array.isArray(S.staff) || !S.staff.length || !Number.isFinite(S.cash) || !(S.v >= 1 && S.v <= VERSION)) return null;
   if (S.v === VERSION) return S;
+  if (S.v === 1) from1(S);
+  from2(S); return S;
+}
+function from1(S) {
   const today = Math.floor(S.day);
   Object.assign(S, { step: 0, ease: 0, stageDay: S.day, contracts: [], rev: 0, best: { v: 0, day: S.day }, prod90: Array(90).fill(0) });
   S.books = []; S.rev90.forEach((a, i) => { if (a > 3000) S.books.push({ day: today - 89 + i, amount: Math.round(a), title: '旧版存档的收入' }); });
   S.dir.n ||= {}; S.event = null; delete S.snooze;
   for (const p of S.staff) { p.duty = null; p.payLv = D.levelOf(p.skill); if (!p.founder && fair(p) < 0.97) p.deal = S.day + 60; }
   for (const P of S.projects) P.paid ||= 0;
-  S.v = VERSION; S.from = 1; return S;
+  S.v = 2; S.from = 1;
 }
+/** v2 → v3：多了交付小结、自动接单记录、近 90 天支出分类。旧档没记分类，按最近几个月的月账比例摊回去。 */
+function from2(S) {
+  S.receipts = []; S.autoLog = []; S.paid = false; S.quiet = 0; S.out90 = blankOut(); S.guess = Math.floor(S.day);
+  const near = [...S.months.slice(-3), S.cur], w = OUT.map(k => sum(near.map(m => m[k] || 0))), all = sum(w) || 1;
+  S.cost90.forEach((v, i) => OUT.forEach((k, j) => { S.out90[k][i] = v * w[j] / all; }));
+  // 已经谈妥的薪水管到下一次调薪；眼下就低于市场的，照旧由玩家决定
+  for (const p of S.staff) if (!p.founder && !(p.deal > S.day) && fair(p) >= 0.93) p.deal = nextReview(S);
+  if (S.dir) S.dir.n ||= {}; delete S.snooze;
+  S.from ||= S.v; S.v = 3;
+}
+/** 支出的五个去处。近 90 天按天记，「近 90 天赚的钱」点开能看到钱花在哪。 */
+export const OUT = ['pay', 'rent', 'gear', 'perk', 'invest'];
+const blankOut = () => Object.fromEntries(OUT.map(k => [k, Array(90).fill(0)]));
 function blankMonth(i) { return { i, project: 0, product: 0, funding: 0, other: 0, pay: 0, rent: 0, gear: 0, perk: 0, invest: 0, cash: 0, users: 0, mood: 0, heads: 0 }; }
 function mile(S, text) { S.stat.milestones.push({ day: S.day, text }); }
 
@@ -72,11 +90,13 @@ export function makePerson(S, role, skill, more = {}) {
 export function money(S, amount, cat) {
   S.cash += amount; S.cur[cat] += Math.abs(amount);
   if (cat === 'product') { S.rev90[89] += amount; S.prod90[89] += amount; }
-  else if (amount < 0 && cat !== 'funding') S.cost90[89] += -amount;
+  else if (amount < 0 && cat !== 'funding') { S.cost90[89] += -amount; if (S.out90[cat]) S.out90[cat][89] += -amount; }
 }
 function earn(S, amount, title) { S.rev90[89] += amount; S.books.push({ day: Math.floor(S.day), amount: Math.round(amount), title }); }
 export const rev90 = S => sum(S.rev90);
 export const cost90 = S => sum(S.cost90);
+/** 近 90 天利润怎么来的：收入分项目和产品，支出分五类 */
+export const profit90 = S => { const product = sum(S.prod90), all = rev90(S); return { order: all - product, product, rev: all, cost: cost90(S), out: Object.fromEntries(OUT.map(k => [k, sum(S.out90[k])])), guess: S.guess != null && S.day - S.guess < 90 }; };
 /** 自家产品占近 90 天营收的比例 */
 export const share90 = S => { const r = rev90(S); return r > 0 ? sum(S.prod90) / r : 0; };
 /** 在手订单：签了还没交付的单。定金已经在账上，但还不算营收。 */
@@ -145,7 +165,7 @@ export function refreshCandidates(S, role = null) {
     c.pay = Math.round(D.marketPay(c.skill) * pick(S, [0.94, 1, 1, 1.06]) / 100) * 100;
     S.candidates.push(c);
   }
-  S.lastHire = S.day;
+  S.lastHire = S.day; S.paid = !!role;
 }
 function shuffle(S, a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd(S) * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 
@@ -230,16 +250,16 @@ export function recommend(S, job, { pool = null, limit = null } = {}) {
   const r = assemble(S, job, pool || freeStaff(S), limit || (job.days ? job.days * 0.85 : 40));
   return { ...r, ok: job.days ? r.days <= job.days : r.days <= 90 };
 }
-/** 现在的人做不完时，说清楚差在哪：等谁空出来，还是先招哪种人。 */
+/** 现在的人做不完时，说清楚差在哪：等谁空出来，还是少哪种人。now 是不招人要几天，days 是多一个同水平的人要几天。 */
 export function whyNot(S, job) {
-  const all = S.staff.filter(p => !(p.away > 0)), due = job.days || 90;
-  if (freeStaff(S).length < all.length && assemble(S, job, all, due * 0.85).days <= due) {
+  const all = S.staff.filter(p => !(p.away > 0)), due = job.days || 90, now = assemble(S, job, all, due * 0.85);
+  if (freeStaff(S).length < all.length && now.days <= due) {
     const p = S.projects.filter(p => p.team.length).map(p => ({ p, d: forecast(S, p, p.team, p.sprint).days })).sort((a, b) => a.d - b.d)[0];
     if (p) return { kind: 'wait', title: p.p.title, days: p.d };
   }
   const lv = S.staff.length > 1 ? sum(S.staff.map(p => p.skill)) / S.staff.length : 30; let best = null;
   for (const r in job.needs) { const f = forecastTeam(S, job, [...all.filter(p => job.needs[p.role] || p.founder), { role: r, skill: lv, mood: 68, energy: 92, founder: false }]); if (!best || f.days < best.days - 0.2) best = { role: r, days: f.days }; }
-  return { kind: 'hire', role: best.role, big: best.days > due * 1.6 };
+  return { kind: 'hire', role: best.role, now: now.days, days: best.days, due, none: !all.some(p => p.role === best.role), big: !(best.days <= due * 1.6) || best.days > now.days * 0.92 };
 }
 /** 每张单只算一次：局面没变就用上次的结果，卡片、提示条、机器人看到的是同一个结论。 */
 let fitKey = '', fitMap = new Map();
@@ -324,6 +344,10 @@ export const payTotal = (S, P, q, at) => Math.round(P.pay * payMul(q) * lateMul(
 /** 准时交付涨多少口碑：单越大、品质越高涨得越多；名气已经很大时，同样的单涨得少一些 */
 export const repGain = (S, o, q) => D.TIERS[o.tier].repGain * (0.6 + q / 125) * (o.term === 'star' ? 2 : 1) / (1 + S.rep / 500);
 
+/** 每做完一件事留一张小结：定金、尾款、合计、口碑。界面上随时能翻，快进汇总也从这里取。 */
+export const RECEIPTS = 12;
+function receipt(S, P, more) { S.receipts.unshift({ id: P.id, kind: P.kind, track: P.track, title: P.title, client: P.client, start: P.start, day: S.day, nth: S.stat.delivered, ...more }); if (S.receipts.length > RECEIPTS) S.receipts.pop(); }
+export const receiptOf = (S, id) => S.receipts.find(r => r.id === id) || null;
 function deliver(S, P) {
   const team = P.team.map(id => person(S, id)).filter(Boolean), q = qualityOf(S, P.tier, team, P.sprintDays > 6);
   S.projects = S.projects.filter(x => x !== P);
@@ -334,20 +358,21 @@ function deliver(S, P) {
   if (P.kind === 'order') {
     const total = payTotal(S, P, q), rest = Math.max(0, total - P.paid);
     money(S, rest, 'project'); earn(S, P.paid + rest, P.title);
-    const onTime = S.day < P.due + 1; // 和扣款规则一致：晚满一天才算迟
+    const onTime = S.day < P.due + 1, rep0 = S.rep; // 和扣款规则一致：晚满一天才算迟
     S.stat[onTime ? 'onTime' : 'late']++; S.stat.best = Math.max(S.stat.best, total);
     S.rep = Math.max(0, S.rep + (onTime ? repGain(S, P, q) : -0.4 * D.TIERS[P.tier].repGain));
+    receipt(S, P, { q, qm: payMul(q), price: P.pay, deposit: P.paid, rest, total: P.paid + rest, onTime, late: onTime ? 0 : Math.floor(S.day - P.due), cut: 1 - lateMul(S, P), rep: S.rep - rep0 });
     if (P.term === 'care') S.contracts.push({ from: P.client, title: P.title, fee: Math.round(P.pay * 0.06 / 100) * 100, left: 6, next: S.day + D.MONTH });
     S.lastDone = { title: P.title, q, client: P.client, track: P.track, tier: P.tier, day: S.day, onTime };
     note(S, onTime ? 'cash' : 'bad', onTime ? `「${P.title}」交付，品质 ${q}，尾款到账` : `「${P.title}」晚交了，尾款被扣`, { amount: rest, fx: 'deliver', slot: P.slot, team: P.team });
   } else if (P.kind === 'product') {
     const n = S.products.filter(x => x.track === P.track).length;
     const pd = { id: uid(S), track: P.track, name: P.title, q, fresh: 1, ver: 1, users: launchUsers(S, P.track, q), born: S.day, hist: [0], cut: 1, size, n };
-    S.products.push(pd); mile(S, `「${pd.name}」上线`);
+    S.products.push(pd); mile(S, `「${pd.name}」上线`); receipt(S, P, { q, users: pd.users, product: pd.id });
     note(S, 'good', `「${pd.name}」上线了，品质 ${q}`, { tab: 'products', fx: 'launch', slot: P.slot, team: P.team });
   } else {
     const pd = S.products.find(x => x.id === P.product);
-    if (pd) { pd.ver++; pd.fresh = 1; pd.q = updatedQ(pd.q, q); }
+    if (pd) { const was = pd.q; pd.ver++; pd.fresh = 1; pd.q = updatedQ(pd.q, q); receipt(S, P, { q: pd.q, was, ver: pd.ver, product: pd.id }); }
     note(S, 'good', `「${pd ? pd.name : P.title}」更新到第 ${pd ? pd.ver : 2} 版`, { tab: 'products', fx: 'launch', slot: P.slot, team: P.team });
   }
 }
@@ -388,6 +413,18 @@ export function productJob(S, track, product = null) {
     title: product ? product.name : K.products.find(n => !taken.has(n)) || K.products[0] + ' Pro',
   };
 }
+/** 最近 30 天用户涨了多少。上线不满 15 天、记录不够时返回 null，界面写「刚上线」 */
+export function trend(S, p) { const h = p.hist, was = h[Math.max(0, h.length - 10)]; return S.day - p.born < 15 || h.length < 5 || !(was > 0) ? null : p.users / was - 1; }
+/** 现在最影响这款产品的一件事，只说事实 */
+export function productFact(S, p) {
+  const cap = serverCap(S), load = users(S) / cap, want = demand(S, p), fmt = v => wan(Math.round(v));
+  if (load > 0.92) return { k: 'server', bad: true, text: `服务器快满了（${Math.min(100, Math.round(load * 100))}%），新用户进不来` };
+  if (p.users > want * 1.02) return { k: 'shrink', bad: true, text: p.fresh < 0.75 ? '版本旧了，用户在慢慢离开' : '这条赛道变冷了，用户在慢慢离开' };
+  if (p.fresh < 0.62) return { k: 'old', bad: true, text: '版本旧了，用户涨得比以前慢' };
+  if (p.users > want * 0.85) return { k: 'full', text: `想用它的人差不多都来了（市场容量约 ${fmt(want)}）` };
+  if (adOn(S, p)) return { k: 'ad', text: `推广中，还有 ${Math.ceil(p.adUntil - S.day)} 天` };
+  return { k: 'room', text: `市场容量约 ${fmt(want)}，还有人没用上` };
+}
 export const productCost = (S, job) => Math.round(sum(Object.values(job.needs).map(n => n.all)) * 55 / 100) * 100;
 /** 开工前算账：上线后一年的用户和收入，投入（开发费 + 这段时间的人力）几个月回本。 */
 export function productPlan(S, job, q, days, ids = []) {
@@ -398,6 +435,11 @@ export function productPlan(S, job, q, days, ids = []) {
   if (!old) return run({ track: job.track, q, fresh: 1, ver: 1, users: launchUsers(S, job.track, q), cut: 1 });
   const keep = run({ ...old }), up = run({ ...old, q: updatedQ(old.q, q), fresh: 1, ver: old.ver + 1 }), gain = up.year - keep.year;
   return { ...up, q: updatedQ(old.q, q), was: keep, gain, back: gain > 0 ? up.cost / (gain / 12) : Infinity };
+}
+/** 立项的报价：列表和派人页都用它，同一批人、同一种算法。开发费当场扣；工资本来就按月发，这里只是把这段时间的加进来看总成本。 */
+export function productQuote(S, job, ids, sprint = false) {
+  const f = forecast(S, job, ids, sprint), fee = productCost(S, job), wages = Number.isFinite(f.days) ? Math.round(sum(ids.map(i => person(S, i)).filter(Boolean).map(p => p.pay)) * f.days / D.MONTH) : 0;
+  return { f, fee, wages, total: fee + wages, plan: ids.length && Number.isFinite(f.days) ? productPlan(S, job, f.q, f.days, ids) : null };
 }
 export function startProduct(S, job, ids, sprint = false) {
   const cost = productCost(S, job);
@@ -410,9 +452,10 @@ export function startProduct(S, job, ids, sprint = false) {
 export function closeProduct(S, id) { S.products = S.products.filter(p => p.id !== id); S.projects = S.projects.filter(p => p.product !== id); }
 
 /* ---------- 玩家动作 ---------- */
-/** 薪水低于市场价入职的人，说好 120 天内不谈薪水 */
-export const DEAL_DAYS = 120;
-export function join(S, c) { c.joined = S.day; c.payLv = D.levelOf(c.skill); if (fair(c) < 0.97) c.deal = S.day + DEAL_DAYS; S.staff.push(c); S.stat.hired++; }
+/** 薪水每年 1 月和 7 月统一谈一次。入职或刚谈妥的人，至少过 DEAL_DAYS 天才会再谈。 */
+export const DEAL_DAYS = 120, REVIEW = 180;
+export const nextReview = (S, gap = DEAL_DAYS) => Math.ceil((Math.floor(S.day) + gap) / REVIEW) * REVIEW;
+export function join(S, c) { c.joined = S.day; c.payLv = D.levelOf(c.skill); c.deal = nextReview(S); S.staff.push(c); S.stat.hired++; }
 export function hire(S, id) {
   const c = S.candidates.find(x => x.id === id), fee = c ? c.pay : 0;
   if (!c || c.hired || seatsFree(S) <= 0 || S.cash < fee) return false;
@@ -420,11 +463,12 @@ export function hire(S, id) {
   note(S, 'people', `${p.name}入职，${D.ROLES[p.role].name}`, { person: p.id }); return true;
 }
 export const huntCost = S => [6000, 12000, 25000, 45000, 45000][S.stage];
-export function hunt(S, role) { const c = huntCost(S); if (S.cash < c) return false; money(S, -c, 'invest'); refreshCandidates(S, role); return true; }
+/** 定向猎聘：没有空位、钱不够都不收费 */
+export function hunt(S, role) { const c = huntCost(S); if (S.cash < c || seatsFree(S) <= 0) return false; money(S, -c, 'invest'); refreshCandidates(S, role); return true; }
 export function fire(S, id) { const p = person(S, id); if (!p || p.founder) return false; money(S, -p.pay, 'pay'); removePerson(S, id); for (const x of S.staff) if (!x.founder) x.boost = clamp(x.boost - 4, -20, 16); return true; }
 export function removePerson(S, id) { S.staff = S.staff.filter(p => p.id !== id); for (const o of S.projects) o.team = o.team.filter(i => i !== id); }
 export const raiseTo = p => { const m = D.marketPay(p.skill); return p.pay < m * 0.99 ? m : Math.round(p.pay * 1.08 / 100) * 100; };
-export function setPay(S, p, to) { p.pay = to; p.payLv = D.levelOf(p.skill); if (fair(p) >= 0.97) p.deal = 0; }
+export function setPay(S, p, to) { p.pay = to; p.payLv = D.levelOf(p.skill); if (fair(p) >= 0.97) p.deal = nextReview(S); }
 export function raise(S, id) { const p = person(S, id); if (!p || p.founder) return false; setPay(S, p, raiseTo(p)); p.boost = clamp(p.boost + 7, -20, 16); return true; }
 /** 约定期内的人不算「薪水低于市场」 */
 export const underpaid = S => S.staff.filter(p => !p.founder && !inDeal(S, p) && fair(p) < 0.93);
@@ -466,6 +510,8 @@ export function goals(S) {
   return G;
 }
 /** 目标总进度 0～1：顶栏的进度条、停滞判断和机器人统计都用它 */
+/* ---------- 走了多久。成绩页、复制文案、审计都用这一个函数，不会对不上 ---------- */
+export function spanText(days) { const n = Math.max(0, Math.floor(days)), y = Math.floor(n / D.YEAR), m = Math.floor(n % D.YEAR / D.MONTH); return y ? `${y} 年${m ? ` ${m} 个月` : ''}` : m ? `${m} 个月` : `${n} 天`; }
 /** 有进展就记下来。条件同时齐过一次就锁定：营收滚出窗口也不会收回，什么时候去融资由玩家决定 */
 function track(S) { const v = goalScore(S); if (v > S.best.v + 0.002) S.best = { v, day: S.day }; if (S.stage < 4 && v >= 1) S.met = true; return v; }
 export const goalScore = S => { const g = goals(S); return g.length ? sum(g.map(x => x.p)) / g.length : 1; };
@@ -481,7 +527,8 @@ export function advance(S, choice) {
   mile(S, inv ? `${D.STAGES[S.stage].name}，${inv.who}投资` : `进入${D.STAGES[S.stage].name}阶段，没有出让股份`);
   S.rep += [0, 6, 20, 40][S.stage];
   note(S, 'good', `公司进入${D.STAGES[S.stage].name}`, { fx: 'stage' });
-  refreshCandidates(S); return true;
+  if (!S.paid || !openCands(S).length) refreshCandidates(S); // 花钱请来的人选不会因为晋级被换掉
+  return true;
 }
 /** 过上市前的一关，选一种奖励 */
 export function passGate(S, i) {
@@ -531,7 +578,7 @@ export const patentNeed = S => 220 * Math.pow(1.11, S.patents);
 export function tick(S, dt) {
   if (S.over || S.event) return;
   const before = Math.floor(S.day); S.day += dt; const dawn = Math.floor(S.day) > before;
-  if (dawn) { for (const k of ['rev90', 'prod90', 'cost90']) { S[k].push(0); S[k].shift(); } S.books = S.books.filter(b => b.day > Math.floor(S.day) - 90); } // 新的一天先翻账本
+  if (dawn) { for (const a of [S.rev90, S.prod90, S.cost90, ...OUT.map(k => S.out90[k])]) { a.push(0); a.shift(); } S.books = S.books.filter(b => b.day > Math.floor(S.day) - 90); } // 新的一天先翻账本
   const m = monthly(S), d = dt / D.MONTH;
   money(S, -m.pay * d, 'pay'); money(S, -m.rent * d, 'rent'); if (m.gear) money(S, -m.gear * d, 'gear'); if (m.perk) money(S, -m.perk * d, 'perk'); if (m.product) money(S, m.product * d, 'product');
 
@@ -595,16 +642,18 @@ function daily(S) {
   for (const o of S.orders) if (!o.gone && S.day - o.born >= o.ttl) { o.gone = 'late'; o.goneAt = S.day; }
   const live = openOrders(S), since = S.day - S.lastOrder, sellers = sum(onDuty(S, 'sell').map(p => p.skill));
   const gap = 7.5 / (1 + S.rep / 260 + sellers / 130), free = freeStaff(S).filter(p => !p.rest);
-  if (live.length < boardSize(S) + 1) {
+  if (live.length < boardSize(S) + 3) {
     const small = S.stage && S.staff.length >= 5 ? Math.min(2, S.stage) : 0;
     if (since >= 2 && free.length && !live.some(o => fitOf(S, o).ok)) spawnOrder(S, { power: powerOf(S, free) });
+    else if (live.length > boardSize(S)) { /* 列表已经够长，只为闲着的人破例 */ }
     else if (since >= 3 && live.filter(o => isSmall(S, o)).length < small) spawnOrder(S, { power: teamPower(S) / S.staff.length * range(S, 1.9, 3.1) });
     else if (since >= gap && live.length < boardSize(S)) spawnOrder(S);
   }
   if (d % 5 === 0) { S.trail.push([d, Math.round(S.cash)]); if (S.trail.length > 146) S.trail.shift(); }
   if (S.day - S.lastHire >= 30) refreshCandidates(S);
   if (S.auto) autopilot(S);
-  for (const p of S.staff) if (p.deal && p.deal <= S.day) { p.deal = 0; if (fair(p) < 0.97) note(S, 'people', `和${p.name}说好的约定期到了，该谈薪水了`, { person: p.id }); }
+  let due = 0; for (const p of S.staff) if (p.deal && p.deal <= S.day) { p.deal = 0; if (p.founder) continue; if (fair(p) < 0.93) due++; else p.deal = nextReview(S); }
+  if (due) note(S, 'people', `到了半年一次的调薪时间，${due} 个人的薪水落后市场`, { tab: 'team' });
 
   // 现金红线
   if (S.cash < 0) {
@@ -634,85 +683,31 @@ function daily(S) {
 
 /** 自动接单（A 轮后可开）的规则。界面上的说明直接用 AUTO_RULES，规则和说明不会对不上。 */
 export const AUTO_RULES = ['有项目位、至少 2 个人空着时才接', '只接按期做得完的单，留 5% 余量', '品质预计不到 45 的不接', '有几张能接时，挑每天赚得最多的', '不碰自家产品、不开冲刺'];
+const autoPool = S => freeStaff(S).filter(p => !p.rest && p.energy > 45);
+/** 现在这一刻自动接单会怎么选：接哪张，其余的为什么跳过。界面和 autopilot 用同一个判断。 */
+export function autoView(S) {
+  const free = autoPool(S), out = { pick: null, why: '', skip: [] };
+  if (S.projects.length >= parallel(S)) out.why = `${parallel(S)} 个项目位都用上了`;
+  else if (free.length < 2) out.why = free.length ? '只有 1 个人空着，至少要 2 个' : '没有人空着';
+  if (out.why) return out;
+  const ok = [];
+  for (const o of openOrders(S)) {
+    const r = recommend(S, o, { pool: free });
+    if (!(r.days <= o.days * 0.95)) out.skip.push({ id: o.id, title: o.title, why: Number.isFinite(r.days) ? `空着的人要做 ${Math.ceil(r.days)} 天，期限 ${o.days} 天` : '空着的人做不完' });
+    else if (r.q < 45) out.skip.push({ id: o.id, title: o.title, why: `品质只有 ${r.q}` });
+    else ok.push({ o, r, v: o.pay * payMul(r.q) / r.days });
+  }
+  ok.sort((a, b) => b.v - a.v); if (ok.length) out.pick = ok[0];
+  for (const x of ok.slice(1)) out.skip.push({ id: x.o.id, title: x.o.title, why: '排在后面，先做更划算的那张' });
+  return out;
+}
 export function autopilot(S) {
-  if (S.stage < 2 || S.projects.length >= parallel(S)) return;
-  const free = freeStaff(S).filter(p => !p.rest && p.energy > 45);
-  if (free.length < 2) return;
-  let best = null;
-  for (const o of openOrders(S)) { const r = recommend(S, o, { pool: free }); if (r.days <= o.days * 0.95 && r.q >= 45) { const v = o.pay * payMul(r.q) / r.days; if (!best || v > best.v) best = { o, r, v }; } }
-  if (best) signOrder(S, best.o.id, best.r.ids, false, true);
+  if (S.stage < 2) return; const { pick } = autoView(S); if (!pick) return;
+  const { o, r } = pick, P = signOrder(S, o.id, r.ids, false, true);
+  if (P) { S.autoLog.unshift({ id: P.id, day: S.day, title: P.title, n: r.ids.length, days: Math.ceil(r.days), due: o.days, pay: o.pay }); if (S.autoLog.length > 8) S.autoLog.pop(); }
 }
 
-/* ---------- 下一步建议：只推一条，按紧急程度排，点了就能直接去做 ---------- */
-/** 团队里最缺哪种人：看板上的需求占比，对比现有人手的能力总和 */
-export function shortRole(S) {
-  const base = { dev: 0.42, algo: 0.25, design: 0.22, biz: 0.11 }, tot = {}; let all = 0;
-  for (const o of openOrders(S)) for (const r in o.needs) { tot[r] = (tot[r] || 0) + o.needs[r].all; all += o.needs[r].all; }
-  const load = r => sum(S.staff.filter(p => p.role === r).map(p => p.skill)) / (base[r] * 0.7 + (all ? (tot[r] || 0) / all : base[r]) * 0.3);
-  return D.ROLE_KEYS.slice().sort((a, b) => load(a) - load(b))[0];
-}
-/** 谁最需要照顾、该做什么：薪水低就调薪，累了就放假 */
-export const bestFix = (S, p) => (!p.founder && fair(p) < 0.97 && !inDeal(S, p) ? 'raise' : p.energy < 45 && !(p.away > 0) ? 'break' : p.founder ? 'break' : 'raise');
-/** 空闲的人 90 天内做得出来，才提醒做产品 */
-const canMake = (S, t, p) => fitOf(S, { ...productJob(S, t, p), id: p ? `up${p.id}` : `np${t}` }).ok;
-export const doableNow = S => openOrders(S).filter(o => fitOf(S, o).ok);
-export const snooze = (S, id) => { (S.snooze ||= {})[id] = S.day + 45; };
-export const TIGHT = 6; // 跑道少于 6 个月，不推花钱的事
-/** 招一个人之后的跑道：对口候选人的平均薪水，没有候选人就按现有同事的平均薪水加一次猎聘费 */
-const hireRunway = (S, role) => { const c = openCands(S).filter(c => !role || c.role === role).map(c => c.pay), pay = c.length ? sum(c) / c.length : monthly(S).pay / Math.max(1, S.staff.length - 1) || 12000; return runwayAfter(S, pay + (c.length ? 0 : huntCost(S)), pay); };
-/** 下一步该做什么。规则：只推现在就能做成的事；一次一件；按紧急程度排；玩家收起的，45 天内不再推。 */
-export function nextStep(S) {
-  const say = (id, tone, text, act, more) => ((tone === 'tip' && S.snooze && S.snooze[id] > S.day) ? null : { id, tone, text, act, ...more });
-  for (const x of steps(S, say)) if (x) return x;
-  return null;
-}
-function* steps(S, say) {
-  const fixed = monthly(S).fixed, run = runway(S), rich = run >= TIGHT, idle = freeStaff(S).filter(p => !p.rest), slot = S.projects.length < parallel(S);
-  const can = () => idle.length && slot && doableNow(S).length;
-  const afford = (once, per = 0) => rich && S.cash > once && runwayAfter(S, once, per) >= 4; // 花完还得剩 4 个月
-  if (S.stage < 4 && stageReady(S)) yield S.stage < 3 ? say('fund', 'go', `可以进入${D.STAGES[S.stage + 1].full}了`, 'fund') : atGate(S) ? say('gate', 'go', `${D.GATES[S.step].name}的条件齐了`, 'gate') : say('ipo', 'go', '条件齐了，去敲钟', 'ipo');
-  if (S.redSince != null) { const left = Math.max(0, Math.ceil(45 - (S.day - S.redSince))); yield can() ? say('red', 'bad', `账户是负的，还剩 ${left} 天，先接单`, 'orders') : say('red', 'bad', `账户是负的，还剩 ${left} 天`, 'company'); }
-  else if (S.cash < fixed * 1.6 && !can()) { const z = outlook(S, 60).pts.find(p => p[1] < 0); if (z) yield say('thin', 'bad', `照现在的开支，${Math.max(1, Math.ceil(z[0]))} 天内会见底`, 'company'); }
-  const mad = S.staff.find(p => p.mood < 34 && !p.founder && !(p.away > 0) && moodGoal(S, p) < p.mood + 3); // 已经在好转的不再催
-  if (mad) yield say('mad', 'bad', `${mad.name}快待不下去了`, 'person', { person: mad.id });
-  const empty = idle.length && S.projects.find(p => !p.team.length); if (empty) yield say('empty', 'bad', `「${empty.title}」没人在做`, 'project', { project: empty.id });
-  if (idle.length) for (const P of S.projects) if (P.due && P.team.length) {
-    const now = forecast(S, P, P.team, P.sprint).days; if (S.day + now <= P.due + 0.5) continue;
-    if (forecast(S, P, [...P.team, ...idle.map(p => p.id)], P.sprint).days < now * 0.85) yield say('late', 'bad', `「${P.title}」会迟到，加人`, 'project', { project: P.id });
-  }
-  const making = S.projects.filter(p => p.kind === 'product').length;
-  if (slot && idle.length >= 2 && S.products.length + making < productSlots(S) && S.cash > fixed * 2.2 && D.TRACK_KEYS.some(t => canMake(S, t))) yield say('product', 'tip', S.products.length ? '还能再做一款产品' : '做一款自家产品，每月都有收入', 'products');
-  const old = slot && idle.length >= 2 && S.cash > fixed && S.products.find(p => p.fresh < 0.62 && !S.projects.some(x => x.product === p.id) && canMake(S, p.track, p));
-  if (old) yield say('old', 'tip', `「${old.name}」该更新了`, 'products');
-  if (can()) yield say('idle', 'tip', idle.length === 1 ? `${idle[0].founder ? '你' : idle[0].name}有空，可以接一单` : `${idle.length} 个人有空，可以接一单`, 'orders');
-  // 只有一个人、差得不多，先攒着，免得隔几天催一次
-  const low = underpaid(S); if ((low.length > 1 || low.some(p => fair(p) < 0.92)) && runwayAfter(S, 0, raiseAllCost(S)) >= 2) yield say('pay', 'tip', `${low.length === 1 ? low[0].name : low.length + ' 个人'}的薪水低于市场`, 'team');
-  const lim = gearLimit(S), up = k => { const L = D.GEAR[k].levels[S.gear[k] + 1]; return L && S.gear[k] < lim && S.cash * 0.55 > L.up && afford(L.up, L.keep - D.GEAR[k].levels[S.gear[k]].keep); };
-  const cap = serverCap(S), load = users(S) / cap;
-  if (load > 0.7 && up('server')) yield say('cap', 'tip', `服务器用了 ${Math.round(load * 100)}%，扩容`, 'gear', { gear: 'server' });
-  if (!slot && idle.length >= 2 && up('meet')) yield say('meet', 'tip', '项目位满了，升级协作区', 'gear', { gear: 'meet' });
-  if (avgMood(S) < 62 && S.staff.length > 1 && !partyReady(S) && afford(partyCost(S))) yield say('party', 'tip', '大家心情一般，团建一次', 'gear', { gear: 'party' });
-  if (S.stage >= 1 && S.perk < Math.min(3, S.stage) && avgMood(S) < 78 && afford(0, (D.PERKS[S.perk + 1].cost - D.PERKS[S.perk].cost) * S.staff.length)) yield say('perk', 'tip', `福利可以升到「${D.PERKS[S.perk + 1].name}」`, 'gear', { gear: 'perk' });
-  const nx = D.OFFICES[S.office + 1]; if (seatsFree(S) === 0 && nx && S.stage >= nx.stage && S.cash * 0.55 > nx.move && runwayAfter(S, nx.move, nx.rent - D.OFFICES[S.office].rent) >= 3) yield say('move', 'tip', `坐满了，搬去${nx.name}`, 'gear', { gear: 'move' });
-  const need = shortRole(S), room = seatsFree(S) > 0, short = goals(S).find(g => g.k === 'heads' && !g.ok); // 招人也要算账：入职后还撑得住 3 个月才提醒
-  if (room && idle.length <= 2 && S.cash > fixed * 2.6 + 40000 && hireRunway(S, need) >= (short ? 3.5 : 5)) { const r = need; yield say('hire', 'tip', `缺${D.ROLES[r].name}，招一个`, 'hire'); }
-  if (short && room && hireRunway(S) >= 3) yield say('heads', 'tip', `离${S.stage === 3 ? D.GATES[S.step].name : D.STAGES[S.stage + 1].full}还差 ${short.need - short.now} 个人，去招人`, 'hire');
-  const g = D.GEAR_KEYS.find(k => (k !== 'server' || load > 0.7) && up(k)); if (g) yield say('up-' + g, 'tip', `可以升级${D.GEAR[g].name}了`, 'gear', { gear: g });
-  const left = goals(S).filter(x => !x.ok), sen = left.find(x => x.k === 'senior');
-  if (sen && afford(20000)) { const p = idle.filter(p => D.levelOf(p.skill) < 4).sort((a, b) => b.skill - a.skill)[0]; if (p) yield say('study', 'tip', `送${p.founder ? '自己' : p.name}去进修，离骨干更近`, 'person', { person: p.id, want: 'train' }); }
-  const pat = left.find(x => x.k === 'patent');
-  if (pat && !filingWait(S) && afford(filingCost(S))) yield say('patent', 'tip', `专利还差 ${pat.need - pat.now} 项，请事务所集中申请`, 'patent');
-  if (!rich && S.stage < 4) { // 手头紧：不推花钱的事，只说清楚卡在哪、在等什么钱
-    const next = k => { const L = D.GEAR[k].levels[S.gear[k] + 1]; return S.gear[k] < lim && L && runwayAfter(S, L.up, L.keep - D.GEAR[k].levels[S.gear[k]].keep) >= 2.2; }; // 真动了手也不会断粮，才说
-    if (load > 0.95 && next('server')) yield say('full', 'calm', `服务器满了，用户停在 ${wan(cap)}`, 'gear', { gear: 'server' });
-    if (!slot && idle.length >= 2 && next('meet')) yield say('slots', 'calm', `项目位满了，${idle.length} 个人没单做`, 'gear', { gear: 'meet' });
-    const d = outlook(S, 60).drops[0]; if (d) yield say('wait', 'calm', `${Math.max(1, Math.ceil(d.day))} 天后「${d.title}」到账 ${wan(d.amount)}`, 'company');
-  }
-  if (left.length) {
-    const x = left.slice().sort((a, b) => a.p - b.p)[0], f = v => x.fmt === 'm' ? wan(v) : x.fmt === 'p' ? `${Math.round(v)}%` : Math.round(v);
-    yield say('goal', 'calm', `目标：${x.name} ${f(Math.max(0, x.now))} / ${f(x.need)}`, 'company');
-  }
-}
+/* ---------- 预测 ---------- */
 /** 现金预测：按现有团队把手上的项目做完，未来 90 天的账户曲线。 */
 export function outlook(S, span = 90) {
   const m = monthly(S), daily = m.net / D.MONTH, drops = [];
@@ -734,3 +729,4 @@ export function showcase() {
   sweep(S); S.news = []; S.log = []; return S;
 }
 export { applyFx, EVENTS };
+

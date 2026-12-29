@@ -8,6 +8,8 @@ import { wan } from '../sim/director.js';
 export { wan };
 
 export const yen = v => (v < 0 ? '−¥' : '¥') + wan(Math.abs(v));
+/** 首单这样的小数目要精确到元，玩家才对得上账 */
+export const yuan = v => (v < 0 ? '−¥' : '¥') + Math.abs(Math.round(v)).toLocaleString('en-US');
 export const signed = v => (v < 0 ? '−¥' : '+¥') + wan(Math.abs(v));
 export const num = v => v >= 1e4 ? `${+(v / 1e4).toFixed(v >= 1e5 ? 1 : 2)} 万` : String(Math.round(v));
 export const dateOf = d => { const n = Math.floor(d); return { y: Math.floor(n / 360) + 1, m: Math.floor(n % 360 / 30) + 1, d: n % 30 + 1 }; };
@@ -79,8 +81,14 @@ export const Stars = ({ q }) => <span class="stars" aria-label={`品质 ${q}`}>{
 export function useWidth() { const r = useRef(null), [w, set] = useState(320); useEffect(() => { const o = new ResizeObserver(() => r.current && set(Math.max(200, r.current.clientWidth))); o.observe(r.current); return () => o.disconnect(); }, []); return [r, w]; }
 export const Btn = ({ kind = '', icon, children, ...p }) => <button type="button" class={`btn ${kind}`} {...p}>{icon && <Icon n={icon} s={18} />}<span>{children}</span></button>;
 export const Sec = ({ title, right, children, id }) => <section class="sec" id={id}><header><h3>{title}</h3>{right != null && <span>{right}</span>}</header>{children}</section>;
-/** 花钱之前先看跑道会变成多少 */
-export function Run({ S, once = 0, per = 0, plain }) { const a = C.runway(S), b = C.runwayAfter(S, once, per), k = b < 3 ? 'bad' : b < 6 ? 'warn' : ''; return <span class={`run ${k} ${plain ? 'plain' : ''}`}><Icon n="clock" s={14} w={2.4} />跑道 {months(a)} → <b>{months(b)}</b></span>; }
+/** 花钱之前先看：现金还能撑多久，花完变成多久 */
+export function Run({ S, once = 0, per = 0, plain }) { const a = C.runway(S), b = C.runwayAfter(S, once, per), k = b < 3 ? 'bad' : b < 6 ? 'warn' : '', x = months(a), y = months(b); return <span class={`run ${k} ${plain ? 'plain' : ''}`}><Icon n="clock" s={14} w={2.4} />现金能撑 {x === y ? <b>{y}</b> : <>{x} → <b>{y}</b></>}</span>; }
+/** 折起来的一节：标题和一句结论一直看得见，细节点开才有。at 让外面的链接能直接打开它 */
+export function Fold({ id, title, right, open, children }) { const r = useRef(null); useEffect(() => { if (open && r.current) { r.current.open = true; r.current.scrollIntoView({ block: 'start', behavior: 'auto' }); } }, [open]); return <details class="fold" id={id} ref={r}><summary><h3>{title}</h3><span>{right}</span><Icon n="right" s={16} w={2.6} /></summary><div class="inside">{children}</div></details>; }
+/** 几个选项并排，选中一个 */
+export const Seg = ({ items, now, on }) => <div class="seg" role="tablist">{items.map(([k, t, n]) => <button type="button" role="tab" id={`seg-${k}`} key={k} aria-selected={now === k} onClick={() => on(k)}>{t}{n != null && <small>{n}</small>}</button>)}</div>;
+/** 一条横排的算式：定金 + 尾款 = 合计 */
+export const Sum = ({ parts, total, label = '合计' }) => <div class="sumline">{parts.map(([t, v], i) => <span key={t}>{i > 0 && <i>+</i>}<b>{yen(v)}</b><small>{t}</small></span>)}<span class="tot"><i>=</i><b>{yen(total)}</b><small>{label}</small></span></div>;
 /** 点开才看的解释 */
 export const Help = ({ q, children }) => <details class="help"><summary><span class="q">?</span>{q}</summary><div>{children}</div></details>;
 
@@ -125,5 +133,5 @@ export function RevChart({ S, o }) {
 export function UsersChart({ hist, cap, want }) {
   const [ref, w] = useWidth(), h = 104, hi = Math.max(...hist, Math.min(want, Math.max(...hist) * 2.2, cap * 1.1), 10) * 1.14, X = i => 4 + i / Math.max(1, hist.length - 1) * (w - 12), Y = v => h - 4 - v / hi * (h - 14), pts = hist.map((v, i) => `${X(i)},${Y(v)}`).join(' '), [at, on] = useScrub(w, 4, 8, hist.length - 1), k = at == null ? null : Math.round(at);
   const close = Math.abs(Y(want) - Y(cap)) < 17, ln = (v, t, up) => v <= hi && <g><line x1="0" x2={w} y1={Y(v)} y2={Y(v)} stroke={BASE.dim} stroke-dasharray="6 4" stroke-width="1.500" /><text x={up ? w - 2 : 4} text-anchor={up ? 'end' : 'start'} y={Math.max(13, Y(v) + (close && !up ? 15 : -5))} class="ref">{t}</text></g>;
-  return <div ref={ref} class="chart"><svg width={w} height={h} role="img" aria-label={`用户曲线，现在 ${num(hist[hist.length - 1])}`} {...on}><line x1="0" x2={w} y1={h - 4} y2={h - 4} stroke={BASE.line} /><polygon points={`${X(0)},${h - 4} ${pts} ${X(hist.length - 1)},${h - 4}`} fill={BASE.ink2} opacity=".09" /><polyline points={pts} fill="none" stroke={BASE.ink2} stroke-width="2" stroke-linejoin="round" />{ln(want, `市场上限 ${num(want)}`, true)}{ln(cap, `服务器上限 ${num(cap)}`, false)}<circle cx={X(k ?? hist.length - 1)} cy={Y(hist[k ?? hist.length - 1])} r="4.500" fill={BASE.ink2} stroke="#fff" stroke-width="2" /></svg>{k != null && <Tipbox x={X(k)} w={w}><b>{num(hist[k])} 用户</b><span>{k === hist.length - 1 ? '现在' : `${(hist.length - 1 - k) * 3} 天前`}</span></Tipbox>}</div>;
+  return <div ref={ref} class="chart"><svg width={w} height={h} role="img" aria-label={`用户曲线，现在 ${num(hist[hist.length - 1])}`} {...on}><line x1="0" x2={w} y1={h - 4} y2={h - 4} stroke={BASE.line} /><polygon points={`${X(0)},${h - 4} ${pts} ${X(hist.length - 1)},${h - 4}`} fill={BASE.ink2} opacity=".09" /><polyline points={pts} fill="none" stroke={BASE.ink2} stroke-width="2" stroke-linejoin="round" />{ln(want, `市场容量 ${num(want)}`, true)}{ln(cap, `服务器还容得下 ${num(cap)}`, false)}<circle cx={X(k ?? hist.length - 1)} cy={Y(hist[k ?? hist.length - 1])} r="4.500" fill={BASE.ink2} stroke="#fff" stroke-width="2" /></svg>{k != null && <Tipbox x={X(k)} w={w}><b>{num(hist[k])} 用户</b><span>{k === hist.length - 1 ? '现在' : `${(hist.length - 1 - k) * 3} 天前`}</span></Tipbox>}</div>;
 }

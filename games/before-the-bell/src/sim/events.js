@@ -209,7 +209,7 @@ export const EVENTS = {
       (S, e) => `收件箱里有一封手写信的照片：「我想来做${D.ROLES[e.data.role].name}，先学东西，薪水好说。」`,
       (S, e) => `前台说有人等了一下午。${ta(e.data)}自学了两年，想从${D.ROLES[e.data.role].name}做起。`],
     options: (S, e) => [
-      { t: `给${ta(e.data)}一个工位`, label: `L${D.levelOf(e.data.skill)} ${D.ROLES[e.data.role].name}，薪水是市场价八折，说好 ${C.DEAL_DAYS} 天后再谈`, fx: [{ k: 'join', role: e.data.role, skill: e.data.skill, look: e.data.look }] },
+      { t: `给${ta(e.data)}一个工位`, label: `L${D.levelOf(e.data.skill)} ${D.ROLES[e.data.role].name}，薪水是市场价八折，下次调薪再谈`, fx: [{ k: 'join', role: e.data.role, skill: e.data.skill, look: e.data.look }] },
       { t: '留个联系方式', fx: [{ k: 'rep', v: 1 }] }] },
 
   press: { kind: 'good', title: '记者想来采访', cd: 240,
