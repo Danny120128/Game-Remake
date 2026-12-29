@@ -1,0 +1,6 @@
+{
+  // Cloudflare Workers 静态资源。先 npm run build，再 npx wrangler deploy。
+  "name": "mini-games",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./dist" }
+}

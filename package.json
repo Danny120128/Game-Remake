@@ -1,0 +1,17 @@
+{
+  "name": "mini-games",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "test:sim": "node games/before-the-bell/test/bots.mjs",
+    "test:ui": "node games/before-the-bell/test/play.mjs"
+  },
+  "dependencies": {
+    "@fontsource/barlow-semi-condensed": "^5.3.1",
+    "cn-fontsource-smiley-sans-oblique-regular": "^1.0.1",
+    "esbuild": "^0.25.12",
+    "preact": "^10.29.8",
+    "three": "^0.180.0"
+  }
+}
