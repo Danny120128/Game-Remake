@@ -34,7 +34,7 @@ function Next({ S }) {
 }
 function Panel({ S }) {
   const st = ui.staff, tab = ui.tab, body = useRef(null), drag = useRef(null), box = useRef(null), keep = useRef({}), key = tab + JSON.stringify(ui.page && [ui.page.person, ui.page.hire, ui.page.doing] || '');
-  useEffect(() => { if (body.current && !(ui.page && ui.page.gear)) body.current.scrollTop = 0; }, [key]);
+  useEffect(() => { if (body.current && !(ui.page && (ui.page.gear || ui.page.patent))) body.current.scrollTop = 0; }, [key]);
   useEffect(() => { if (!st && body.current && keep.current[key]) body.current.scrollTop = keep.current[key]; }, [!!st]); // 派完人回到列表，停在原来的位置
   const down = e => { drag.current = e.clientY; e.currentTarget.setPointerCapture(e.pointerId); }, move = e => { if (drag.current != null) box.current.style.transform = `translateY(${Math.max(0, e.clientY - drag.current)}px)`; }, up = e => { if (drag.current == null) return; const d = e.clientY - drag.current; drag.current = null; box.current.style.transform = ''; if (d > 90) { play('tap'); st && tab ? set({ staff: null }) : close(); } };
   if (st) return <aside class="panel tall" ref={box} aria-label="派人"><div class="grab" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}><i /></div><Staffing S={S} st={st} key={st.kind + st.id} /></aside>;

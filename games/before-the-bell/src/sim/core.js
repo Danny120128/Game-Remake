@@ -459,7 +459,7 @@ export function goals(S) {
     if (g.users) add('users', '产品用户', Math.floor(users(S)), g.users, 'products');
     if (g.share) add('share', '自家产品占营收', Math.round(share90(S) * 100), g.share, 'products', { fmt: 'p' });
     if (g.senior) add('senior', '骨干（L4 以上）', seniors(S), g.senior, 'team', { p: sum(S.staff.map(p => Math.min(1, p.skill / 55) ** 2).sort((a, b) => b - a).slice(0, g.senior)) / g.senior });
-    if (g.patent) add('patent', '专利', S.patents, g.patent, 'team', { p: (S.patents + S.research / patentNeed(S)) / g.patent });
+    if (g.patent) add('patent', '专利', S.patents, g.patent, 'patent', { p: (S.patents + S.research / patentNeed(S)) / g.patent });
     if (g.mood) add('mood', '平均心情', Math.round(avgMood(S)), g.mood, 'team');
   };
   if (S.stage < 4) all(S.stage === 3 ? N[3][Math.min(2, S.step)] : N[S.stage]);
@@ -471,7 +471,7 @@ function track(S) { const v = goalScore(S); if (v > S.best.v + 0.002) S.best = {
 export const goalScore = S => { const g = goals(S); return g.length ? sum(g.map(x => x.p)) / g.length : 1; };
 export const stageReady = S => S.stage < 4 && goals(S).every(g => g.ok);
 export const atGate = S => S.stage === 3 && S.step < 2;
-function nextChapter(S) { S.stageDay = S.day; S.ease = 0; S.met = false; S.best = { v: 0, day: S.day }; }
+function nextChapter(S) { S.stageDay = S.day; S.ease = 0; S.met = false; S.best = { v: goalScore(S), day: S.day }; }
 /** choice: 0/1 选投资人，-1 不融资 */
 export function advance(S, choice) {
   if (!stageReady(S) || S.stage >= 3) return false;
@@ -523,6 +523,10 @@ export function note(S, type, text, extra = {}) {
 }
 
 /* ---------- 时间 ---------- */
+export const filingCost = S => D.FILING.cost(S.patents);
+export const filingWait = S => Math.max(0, Math.ceil(D.FILING.gap - (S.day - (S.filed ?? -99))));
+export function filePatent(S) { const c = filingCost(S); if (filingWait(S) > 0 || S.cash < c) return false; money(S, -c, 'invest'); S.filed = S.day; S.research += patentNeed(S) * D.FILING.boost; grant(S); return true; }
+function grant(S) { while (S.research >= patentNeed(S)) { S.research -= patentNeed(S); S.patents++; note(S, 'good', `拿到第 ${S.patents} 项专利，产品单价 +2%`, { fx: 'patent' }); } }
 export const patentNeed = S => 220 * Math.pow(1.11, S.patents);
 export function tick(S, dt) {
   if (S.over || S.event) return;
@@ -540,7 +544,7 @@ export function tick(S, dt) {
   }
   // 内部任务：攒专利、写案例
   if (S.day >= S.partyUntil) { for (const p of onDuty(S, 'lab')) S.research += outputOf(S, p) * 0.45 * dt; for (const p of onDuty(S, 'brand')) S.rep += p.skill * 0.0011 * dt; }
-  if (S.research >= patentNeed(S)) { S.research -= patentNeed(S); S.patents++; note(S, 'good', `拿到第 ${S.patents} 项专利，产品单价 +2%`, { fx: 'patent' }); }
+  grant(S);
 
   // 人
   const rec = D.GEAR.lounge.levels[S.gear.lounge].v;
@@ -681,10 +685,11 @@ function* steps(S, say) {
   const old = slot && idle.length >= 2 && S.cash > fixed && S.products.find(p => p.fresh < 0.62 && !S.projects.some(x => x.product === p.id) && canMake(S, p.track, p));
   if (old) yield say('old', 'tip', `「${old.name}」该更新了`, 'products');
   if (can()) yield say('idle', 'tip', idle.length === 1 ? `${idle[0].founder ? '你' : idle[0].name}有空，可以接一单` : `${idle.length} 个人有空，可以接一单`, 'orders');
-  const low = underpaid(S); if (low.length && runwayAfter(S, 0, raiseAllCost(S)) >= 2) yield say('pay', 'tip', `${low.length === 1 ? low[0].name : low.length + ' 个人'}的薪水低于市场`, 'team');
+  // 只有一个人、差得不多，先攒着，免得隔几天催一次
+  const low = underpaid(S); if ((low.length > 1 || low.some(p => fair(p) < 0.92)) && runwayAfter(S, 0, raiseAllCost(S)) >= 2) yield say('pay', 'tip', `${low.length === 1 ? low[0].name : low.length + ' 个人'}的薪水低于市场`, 'team');
   const lim = gearLimit(S), up = k => { const L = D.GEAR[k].levels[S.gear[k] + 1]; return L && S.gear[k] < lim && S.cash * 0.55 > L.up && afford(L.up, L.keep - D.GEAR[k].levels[S.gear[k]].keep); };
   const cap = serverCap(S), load = users(S) / cap, want = sum(S.products.map(p => demand(S, p))) / cap; // want：产品本来能涨到服务器上限的几倍
-  if ((load > 0.7 || want > 1.3) && up('server')) yield say('cap', 'tip', load > 0.7 ? `服务器用了 ${Math.round(load * 100)}%，扩容` : `服务器只够 ${wan(cap)}人用，扩容`, 'gear', { gear: 'server' });
+  if ((load > 0.7 || want > 1.3) && up('server')) yield say('cap', 'tip', load > 0.7 ? `服务器用了 ${Math.round(load * 100)}%，扩容` : `服务器只够 ${wan(cap)}${cap < 1e4 ? " " : ""}人用，扩容`, 'gear', { gear: 'server' });
   if (!slot && idle.length >= 2 && up('meet')) yield say('meet', 'tip', '项目位满了，升级协作区', 'gear', { gear: 'meet' });
   if (avgMood(S) < 62 && S.staff.length > 1 && !partyReady(S) && afford(partyCost(S))) yield say('party', 'tip', '大家心情一般，团建一次', 'gear', { gear: 'party' });
   if (S.stage >= 1 && S.perk < Math.min(3, S.stage) && avgMood(S) < 78 && afford(0, (D.PERKS[S.perk + 1].cost - D.PERKS[S.perk].cost) * S.staff.length)) yield say('perk', 'tip', `福利可以升到「${D.PERKS[S.perk + 1].name}」`, 'gear', { gear: 'perk' });
@@ -695,6 +700,8 @@ function* steps(S, say) {
   const g = D.GEAR_KEYS.find(k => (k !== 'server' || load > 0.7) && up(k)); if (g) yield say('up-' + g, 'tip', `可以升级${D.GEAR[g].name}了`, 'gear', { gear: g });
   const left = goals(S).filter(x => !x.ok), sen = left.find(x => x.k === 'senior');
   if (sen && afford(20000)) { const p = idle.filter(p => D.levelOf(p.skill) < 4).sort((a, b) => b.skill - a.skill)[0]; if (p) yield say('study', 'tip', `送${p.founder ? '自己' : p.name}去进修，离骨干更近`, 'person', { person: p.id, want: 'train' }); }
+  const pat = left.find(x => x.k === 'patent');
+  if (pat && !filingWait(S) && afford(filingCost(S))) yield say('patent', 'tip', `专利还差 ${pat.need - pat.now} 项，请事务所集中申请`, 'patent');
   if (!rich && S.stage < 4) { // 手头紧：不推花钱的事，只说清楚卡在哪、在等什么钱
     const next = k => S.gear[k] < lim && D.GEAR[k].levels[S.gear[k] + 1];
     if (load > 0.95 && next('server')) yield say('full', 'calm', `服务器满了，用户停在 ${wan(cap)}`, 'gear', { gear: 'server' });

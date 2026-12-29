@@ -16,7 +16,7 @@ export const STYLES = {
 export function follow(S) {
   const n = C.nextStep(S), up = k => D.GEAR[k] && D.GEAR[k].levels[S.gear[k] + 1]; if (!n || (n.tone === 'calm' && !(n.act === 'gear' && S.cash * 0.55 > up(n.gear).up))) return false;
   const sig = () => JSON.stringify([S.cash, S.projects.map(x => x.team), S.staff.length, S.stage, S.step, S.candidates.map(x => x.id), S.staff.map(x => [x.pay, x.away])]), was = sig(), crew = P => [...C.freeStaff(S), ...P.team.map(i => C.person(S, i))].filter(p => !(p.away > 0));
-  ({ fund: () => C.advance(S, 0), gate: () => C.passGate(S, 0), ipo: () => C.goPublic(S), team: () => C.raiseAll(S), company: () => 0,
+  ({ fund: () => C.advance(S, 0), gate: () => C.passGate(S, 0), ipo: () => C.goPublic(S), team: () => C.raiseAll(S), company: () => 0, patent: () => C.filePatent(S),
     orders: () => { const o = C.openOrders(S).filter(o => C.fitOf(S, o).ok).map(o => ({ o, r: C.fitOf(S, o) })).sort((a, b) => b.o.pay / b.r.days - a.o.pay / a.r.days)[0]; if (o) C.signOrder(S, o.o.id, o.r.ids); },
     products: () => { const p = n.id === 'old' && S.products.find(p => p.fresh < 0.62 && !S.projects.some(x => x.product === p.id)), t = p ? p.track : D.TRACK_KEYS.filter(t => !S.products.some(p => p.track === t)).sort((a, b) => S.tracks[b].heat - S.tracks[a].heat)[0], j = C.productJob(S, t, p || undefined); C.startProduct(S, j, C.recommend(S, j).ids); },
     hire: () => { const r = C.shortRole(S), c = C.openCands(S).find(c => c.role === r); if (c) C.hire(S, c.id); else C.hunt(S, r); },
@@ -42,6 +42,7 @@ export function act(S, style, spend, promised, st) {
     const P = C.signOrder(S, best.o.id, best.r.ids); if (!P) break; promised[P.id] = { f: best.r.days, start: S.day }; if (st.sign != null) st.sign++;
   }
   if (!Y.lazy) { C.raiseAll(S); if (S.cash > fixed * 2) { if (S.stage >= 1 && S.perk < Math.min(3, S.stage)) C.setPerk(S, S.perk + 1); if (C.avgMood(S) < 62 && !C.partyReady(S)) C.party(S); } }
+  if (!Y.lazy && C.goals(S).some(g => g.k === 'patent' && !g.ok) && S.cash > C.filingCost(S) + fixed * Y.reserve) C.filePatent(S);
   for (const k of D.GEAR_KEYS) { const L = D.GEAR[k].levels[S.gear[k] + 1]; if (L && S.cash > L.up / Y.spend + fixed && (k !== 'server' || C.users(S) > C.serverCap(S) * 0.6)) C.upgradeGear(S, k); }
   if (D.OFFICES[S.office + 1] && C.seatsFree(S) === 0 && S.cash * Y.spend > D.OFFICES[S.office + 1].move + fixed * 0.5) C.moveOffice(S);
   const lackHeads = C.goals(S).some(g => g.k === 'heads' && !g.ok) && S.cash > fixed * Math.min(2.2, Y.hire); // 目标写着缺人，谁都会去招

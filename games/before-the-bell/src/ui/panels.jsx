@@ -3,7 +3,7 @@ import * as C from '../sim/core.js';
 import * as D from '../sim/data.js';
 import { G, ui, set, act, go, openOrder, openTeam, openProduct, frozen } from './store.js';
 import { Icon, Face, Faces, Role, roleOf, Track, Meter, Needs, Spark, Stars, Btn, Sec, Run, Help, CashChart, RevChart, UsersChart, yen, signed, num, dateOf, dayText, months, moodColor, energyColor, wan } from './bits.jsx';
-import { BASE, BRAND, SEM } from '../design.js';
+import { BASE, BRAND, ROLE, SEM } from '../design.js';
 import { play } from '../../../../shared/sound.js';
 
 export function stateText(S, p) {
@@ -120,6 +120,14 @@ function Person({ S, p, want }) {
 
 /* ---------- 产品 ---------- */
 const payback = v => !Number.isFinite(v) || v > 12 ? '一年内回不了本' : v < 1 ? '不到 1 个月回本' : `约 ${Math.ceil(v)} 个月回本`;
+/** 专利：现在几项、下一项走到哪、谁在攒、能不能花钱加快 */
+function Patents({ S, hot }) {
+  const need = C.patentNeed(S), c = C.filingCost(S), wait = C.filingWait(S), lab = S.staff.filter(p => p.role === 'algo' && !(p.away > 0)), ref = useRef(null);
+  useEffect(() => { if (hot && ref.current) ref.current.scrollIntoView({ block: 'center', behavior: ui.calm ? 'auto' : 'smooth' }); }, [hot]);
+  return <Sec title="专利" right={`${S.patents} 项，产品单价 +${S.patents * 2}%`}><article class={`card ${hot ? 'hot' : ''}`} id="patents" ref={ref}><div class="stats"><div><span>下一项</span><Meter v={S.research} max={need} c={ROLE.algo.main} h={12} /><b class="w">{Math.floor(Math.min(1, S.research / need) * 100)}%</b></div></div>
+    <p>{lab.length ? `${lab.length} 位算法同事，做项目或「攒专利」时进度都会走。` : '还没有算法同事，专利只能靠花钱申请。'}请事务所集中申请，一次往前推 {Math.round(D.FILING.boost * 100)}%，专利越多越贵。</p>
+    <div class="row pays"><Run S={S} once={c} /><Btn icon="medal" id="do-patent" kind={hot ? 'main' : ''} disabled={wait > 0 || S.cash < c} onClick={() => act(C.filePatent, 'sign')}>{wait > 0 ? `${wait} 天后可以再请` : `集中申请，${yen(c)}`}</Btn></div></article></Sec>;
+}
 export function Products({ S }) {
   const slots = C.productSlots(S), making = S.projects.filter(p => p.kind === 'product'), cap = C.serverCap(S), total = C.users(S), [ask, setAsk] = useState(0), k = [ui.rev, Math.floor(S.day)];
   const room = slots - S.products.length - making.length;
@@ -141,6 +149,7 @@ export function Products({ S }) {
       <Meter v={plan.i90} max={top} c={BRAND.main} h={8} />
       <p>{num(plan.u90)} 用户 × 每人每月 {C.arpu(S, { track: t, cut: 1 }).toFixed(1)} 元。投入 {yen(plan.cost)}（含人力），{payback(plan.back)}。</p></button>; })}<p class="cap">按现在的团队品质估算。市场大的单价低，单价高的市场小；经验多的赛道，用户上限更高。</p></Sec>
       : slots < 3 && <p class="empty">{`到 ${D.STAGES[S.stage + 1].name} 可以多做一款产品。`}</p>}
+    <Patents S={S} hot={!!(ui.page && ui.page.patent)} />
   </>;
 }
 
@@ -164,7 +173,7 @@ const INC = [['project', '项目'], ['product', '产品'], ['other', '补贴'], 
 const HINT = {
   done: '做完客户的单就算，晚交的也算', rep: '准时交付就涨，单越大、品质越高涨得越多', heads: '包括你自己', rev: '只算已经交付的收入，定金不算；满 90 天的会滚出去',
   profit: '近 90 天营收，减去同期所有开支', prod: '在「产品」里开工，做完就上线', users: '所有产品的用户加起来', share: '近 90 天里，产品收入占全部营收的比例',
-  senior: '能力到 55 就是 L4；做项目和进修都会涨', patent: '算法同事做项目、或没事时「攒专利」，都会往前走', mood: '点进每个人能看到心情由什么组成',
+  senior: '能力到 55 就是 L4；做项目和进修都会涨', patent: '算法同事做项目、或没事时「攒专利」，都会往前走；也能请事务所加快', mood: '点进每个人能看到心情由什么组成',
 };
 const gv = (g, v) => g.fmt === 'm' ? wan(v) : g.fmt === 'p' ? `${v}%` : num(v);
 export function Goals({ S }) {

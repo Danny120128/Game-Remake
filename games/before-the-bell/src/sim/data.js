@@ -124,6 +124,8 @@ export const GATES = [
   { name: '盈利关', next: '敲钟', done: '', text: '', opts: [] },
 ];
 /** 防卡关：目标连续 days 天没有一点进展，投资人就放宽一档，当前阶段的门槛一次降 step，直到又看得到进展；最多降到 max。 */
+/** 请专利事务所集中申请：花钱换进度，越往后越贵，隔 30 天一次 */
+export const FILING = { gap: 30, boost: 0.6, cost: n => Math.round(26 * Math.pow(1.17, n)) * 1000 };
 export const EASE = { days: 45, step: 0.05, max: 0.5 };
 
 /** 订单条款：有些单不只是「做完收钱」 */
@@ -159,7 +161,7 @@ export const NEED = [
   { done: 10, rep: 46, heads: 4 },
   { heads: 7, rev: 510000, prod: 1 },
   { heads: 12, rev: 1550000, users: 16000, mood: 60 },
-  [{ heads: 20, rev: 4000000, users: 100000 }, { senior: 20, patent: 23, mood: 68 }, { rev: 11500000, profit: 7500000, share: 50 }],
+  [{ heads: 20, rev: 4000000, users: 100000 }, { senior: 20, patent: 23, mood: 68 }, { rev: 13000000, profit: 8500000, share: 50 }],
 ];
 /** 上市评级：身价（百万）× 速度系数 */
 export const RANKS = [[360, 'S', '时代公司'], [240, 'A', '行业头部'], [140, 'B', '稳稳当当'], [-1, 'C', '有惊无险']];

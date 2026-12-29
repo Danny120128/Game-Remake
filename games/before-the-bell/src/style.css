@@ -11,7 +11,7 @@ h1,h2,h3,h4,p,ol{margin:0;padding:0}h1,h2,h3{font-family:var(--head);font-weight
 b,strong{font-weight:600}small{font-size:13px}em{font-style:normal}
 .ic{fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;flex:none;display:block}
 .face{border-radius:32%;flex:none;display:block}
-.row{display:flex;align-items:center;gap:10px}.row.wrap{flex-wrap:wrap}.grow{flex:1 1 0}.good{color:var(--good)}.bad{color:var(--bad)}
+.row{display:flex;align-items:center;gap:10px}.row.wrap{flex-wrap:wrap}.grow{flex:1 1 0}.good{color:var(--good)}.bad{color:var(--bad)}.card>.row+.row{margin-top:8px}
 .game{position:absolute;inset:0}
 
 /* 顶栏：账户、时间、阶段。前两块从左边排，面板怎么开关都不动 */

@@ -68,6 +68,7 @@ export function go(where, extra, want) {
     case 'doing': set({ tab: 'orders', page: { doing: true }, staff: null }); break;
     case 'team': case 'products': case 'office': case 'company': set({ tab: where, page: null, staff: null }); break;
     case 'hire': set({ tab: 'team', page: { hire: true, want: extra }, staff: null }); break;
+    case 'patent': set({ tab: 'products', page: { patent: true }, staff: null }); break;
     case 'person': set({ tab: 'team', page: { person: extra, want }, staff: null }); if (G.scene) G.scene.focus = extra; break;
     case 'gear': set({ tab: 'office', page: { gear: extra }, staff: null }); break;
     case 'project': openTeam(extra); break;
