@@ -22,7 +22,7 @@ export function Goals({ S }) {
   if (S.stage >= 4) return <article class="card ipo"><h4>已经上市</h4><p>市值 {yen(C.valuation(S))}，你持有 {Math.round(S.equity * 100)}%</p></article>;
   const at = g => g.k === 'rev' ? go('rev') : g.k === 'profit' ? go('profit') : g.k === 'senior' ? jump('公司', 'senior') : jump('公司', TO[g.go] || g.go);
   return <Sec id="goals" title={last ? `上市前第 ${S.step + 1} 关：${G3.name}` : `下一站：${D.STAGES[S.stage + 1].name}`} right={`${gs.filter(g => g.ok).length} / ${gs.length}`}>
-    <p class="cap">{last ? `三关是规模、质量、盈利，过完就能敲钟。` : R.is}{!last && R.gain ? `到那时：${R.gain}` : ''} <button type="button" class="link in" id="open-guide" onClick={() => go('guide')}>看懂创业路线</button></p>
+    <p class="cap">{last ? `三关是规模、质量、盈利，过完就能敲钟。` : R.is}{!last && R.gain ? `到那时：${R.gain}` : ''}</p>
     {ready && <Btn kind="main wide" id="advance" onClick={() => go(last ? gate ? 'gate' : 'ipo' : 'fund')}>{last ? gate ? `过${G3.name}` : '去敲钟' : `进入${D.STAGES[S.stage + 1].full}`}</Btn>}
     <div class="card goals">{gs.map(g => <button type="button" key={g.k} id={`goal-${g.k}`} class={g.ok ? 'ok' : ''} onClick={() => at(g)}><span class="tick">{g.ok && <Icon n="check" s={16} w={3} />}</span><span class="grow"><em>{g.name}<b>{gv(g, g.now)} / {gv(g, g.need)}</b></em><Meter v={Math.max(0, g.now)} max={g.need} c={g.ok ? SEM.good : BASE.ink2} h={8} /><small>{!g.ok && !S.met && <b class="lack">{lack(g)}。</b>}{HINT[g.k]}</small></span><Icon n="right" s={16} /></button>)}</div>
     {S.met && <p class="cap">条件已经齐过一次，锁定了，之后营收滚出去也不会收回。什么时候往下走由你定。</p>}

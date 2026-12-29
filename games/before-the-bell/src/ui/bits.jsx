@@ -88,7 +88,7 @@ export function Fold({ id, title, right, open, children }) { const r = useRef(nu
 /** 几个选项并排，选中一个 */
 export const Seg = ({ items, now, on }) => <div class="seg" role="tablist">{items.map(([k, t, n]) => <button type="button" role="tab" id={`seg-${k}`} key={k} aria-selected={now === k} onClick={() => on(k)}>{t}{n != null && <small>{n}</small>}</button>)}</div>;
 /** 一条横排的算式：定金 + 尾款 = 合计 */
-export const Sum = ({ parts, total, label = '合计' }) => <div class="sumline">{parts.map(([t, v], i) => <span key={t}>{i > 0 && <i>+</i>}<b>{yen(v)}</b><small>{t}</small></span>)}<span class="tot"><i>=</i><b>{yen(total)}</b><small>{label}</small></span></div>;
+export const Sum = ({ parts, total, label = '合计', yen: y = total < 1e5 ? yuan : yen }) => <div class="sumline">{parts.map(([t, v], i) => <span key={t}>{i > 0 && <i>+</i>}<b>{y(v)}</b><small>{t}</small></span>)}<span class="tot"><i>=</i><b>{y(total)}</b><small>{label}</small></span></div>;
 /** 点开才看的解释 */
 export const Help = ({ q, children }) => <details class="help"><summary><span class="q">?</span>{q}</summary><div>{children}</div></details>;
 
