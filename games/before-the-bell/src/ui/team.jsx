@@ -49,7 +49,7 @@ function Hire({ S, page }) {
   const hunt = r => { setAsk(null); if (act(() => C.hunt(S, r), 'coin')) set({ page: { ...page, role: r } }); };
   return <>
     <Errand S={S} />
-    {free <= 0 ? <div class="card note" id="full"><Icon n="office" /><p class="grow">{D.OFFICES[S.office].seats} 个工位坐满了，暂时招不了人。{nx ? can ? `可以搬去${nx.name}，有 ${nx.seats} 个工位。` : `进入${D.STAGES[nx.stage].full}阶段后，能搬去有 ${nx.seats} 个工位的${nx.name}。` : '这已经是最大的办公室。'}</p>{nx && <Btn id="full-go" onClick={() => can ? jump('招人', 'gear', 'move') : jump('招人', 'company')}>{can ? '看搬家' : `看${D.STAGES[nx.stage].name}条件`}</Btn>}</div>
+    {free <= 0 ? <div class="card note" id="full"><Icon n="office" /><p class="grow">{D.OFFICES[S.office].seats} 个工位坐满了。{nx ? can ? `搬去${nx.name}有 ${nx.seats} 个工位。` : `到${D.STAGES[nx.stage].full}阶段能搬去${nx.name}，有 ${nx.seats} 个。` : '这已经是最大的办公室。'}</p>{nx && <Btn id="full-go" onClick={() => can ? jump('招人', 'gear', 'move') : jump('招人', 'company')}>{can ? '看搬家' : `看${D.STAGES[nx.stage].name}条件`}</Btn>}</div>
       : <p class="lead2">还有 <b>{free}</b> 个空位</p>}
     <div class="chips" role="group" aria-label="按岗位筛选"><button type="button" aria-pressed={!role} id="only-all" onClick={() => pick(null)}>全部 {all.length}</button>{D.ROLE_KEYS.map(r => <button type="button" key={r} id={`only-${r}`} aria-pressed={role === r} onClick={() => pick(role === r ? null : r)}><i style={{ background: D.ROLES[r].color }} />{D.ROLES[r].name} {all.filter(c => c.role === r).length}</button>)}</div>
     <p class="cap">筛选不花钱。{left} 天后免费换一批人选。</p>

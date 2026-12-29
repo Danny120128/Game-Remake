@@ -38,7 +38,7 @@ export function ProjectCard({ P, S, at }) {
     <div class="row"><Track t={P.track} /><div class="grow"><h4>{P.title} <Term t={P.term} /></h4><p>{P.kind === 'order' ? `${P.client}，定金已收 ${yen(P.paid)}，做完再收约 ${yen(rest)}` : P.kind === 'update' ? '产品新版本' : '自家产品'}</p></div><strong class="pct">{Math.floor(C.progress(P.needs) * 100)}<small>%</small></strong></div>
     <Needs needs={P.needs} h={18} text />
     {P.due > 0 && <Race P={P} days={f.days} S={S} />}
-    <div class="row eta"><p class={`grow cap ${late || !P.team.length ? 'bad' : ''}`}>{!P.team.length ? '没有人在做' : !Number.isFinite(f.days) ? '人手太少，几乎推不动' : <>预计还要 <b>{Math.ceil(f.days)}</b> 天{left != null ? left < 0 ? `，已晚 ${-left} 天` : `，离期限 ${left} 天` : ''}</>}{f.slow && P.team.length ? `。没有${D.ROLES[f.slow].name}，这部分由别人兼做` : ''}</p><SkipBtn S={S} P={P} /></div>
+    <div class="row eta"><p class={`grow cap ${late || !P.team.length ? 'bad' : ''}`}>{!P.team.length ? '没有人在做' : !Number.isFinite(f.days) ? '人手太少，几乎推不动' : <>预计还要 <b>{Math.ceil(f.days)}</b> 天{left != null ? left < 0 ? `，已晚 ${-left} 天` : `，离期限 ${left} 天` : ''}</>}{f.slow && P.team.length ? `。没有${D.ROLES[f.slow].name}，这部分由别人兼做` : ''}</p><SkipBtn S={S} P={P} /></div>
     <div class="row crewline"><Faces people={P.team.map(i => C.person(S, i)).filter(Boolean)} s={32} />
       <label class="switch"><input type="checkbox" id={`sprint-${P.id}`} checked={P.sprint} onChange={() => act(() => { P.sprint = !P.sprint; })} /><i /><span>冲刺{gain.pct > 0 && <small>快 {gain.pct}%</small>}</span></label><Btn onClick={() => openTeam(P.id)}>换人</Btn></div>
   </article>;
