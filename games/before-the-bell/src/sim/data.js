@@ -1,39 +1,52 @@
 // 游戏设定数据。所有金额单位是「元」，所有周期费用统一按「每月（30 天）」标价。
+import { ROLE } from '../design.js';
+
 export const MONTH = 30;
 export const YEAR = 360;
 
+const role = (k, name, does) => ({ name, short: name[0], color: ROLE[k].main, soft: ROLE[k].soft, deep: ROLE[k].deep, does });
 export const ROLES = {
-  dev: { name: '研发', short: '研', color: '#2F6BFF', soft: '#DDE8FF', does: '写代码、搭系统' },
-  design: { name: '设计', short: '设', color: '#F0427F', soft: '#FFE0EB', does: '做界面、做外观' },
-  algo: { name: '算法', short: '算', color: '#7A45E6', soft: '#EADFFF', does: '训模型、攒专利' },
-  biz: { name: '市场', short: '市', color: '#F08A00', soft: '#FFEBCC', does: '没项目时自动拉客户、推产品' },
+  dev: role('dev', '研发', '写代码、搭系统'),
+  design: role('design', '设计', '做界面、做外观'),
+  algo: role('algo', '算法', '训模型、攒专利'),
+  biz: role('biz', '市场', '拉客户、推产品'),
 };
 export const ROLE_KEYS = Object.keys(ROLES);
 
+/** 没派到项目上的人不会干等，会做一件内部任务。默认按岗位来，也可以单独指定。 */
+export const DUTIES = {
+  sell: { name: '拉客户', what: '新订单来得更快，产品用户也涨得更快', icon: 'phone' },
+  care: { name: '维护产品', what: '产品新鲜度掉得更慢', icon: 'products', product: true },
+  lab: { name: '攒专利', what: '专利进度往前走', icon: 'medal' },
+  brand: { name: '写案例', what: '口碑慢慢涨', icon: 'star' },
+  train: { name: '内部培训', what: '自己的能力涨得更快', icon: 'study' },
+};
+export const DUTY_KEYS = Object.keys(DUTIES);
+
 export const TRACKS = {
   ai: {
-    name: 'AI 应用', color: '#7A45E6', needs: { algo: 0.45, dev: 0.35, design: 0.2 },
+    name: 'AI 应用', needs: { algo: 0.45, dev: 0.35, design: 0.2 },
     arpu: 4.5, market: 34000,
     products: ['随身译员', '会议小记', '错题管家'],
     clients: ['知页出版', '小满记账', '拾光相册', '橙子教育', '蓝鲸客服', '有间书店'],
     jobs: [['客服问答机器人', '照片修复小工具', '发票识别小程序'], ['智能排班系统', '合同审查助手', '商品图生成器'], ['城市热线大模型', '医院影像辅助平台', '全渠道智能中台']],
   },
   drone: {
-    name: '无人机', color: '#0A9DB0', needs: { dev: 0.5, algo: 0.25, design: 0.25 },
+    name: '无人机', needs: { dev: 0.5, algo: 0.25, design: 0.25 },
     arpu: 11, market: 14000,
     products: ['巡田飞手', '屋顶巡检员', '跟拍小蜂'],
     clients: ['山岚测绘', '稻田合作社', '海岸巡护队', '极目影像', '青松林场', '高塔电力'],
     jobs: [['航拍剪辑模板', '飞行记录小程序', '农田测绘报表'], ['桥梁巡检方案', '编队灯光表演', '山林防火巡飞'], ['城市低空物流网', '海上救援机群', '电网全自动巡检']],
   },
   drive: {
-    name: '智能驾驶', color: '#E5402F', needs: { algo: 0.4, dev: 0.45, design: 0.15 },
+    name: '智能驾驶', needs: { algo: 0.4, dev: 0.45, design: 0.15 },
     arpu: 16, market: 9500,
     products: ['代客泊车', '园区小巴', '夜间护航'],
     clients: ['港湾出租', '北辰矿山', '顺路巴士', '灯塔物流园', '长桥快运', '云岭景区'],
     jobs: [['行车记录分析', '停车位识别', '路况标注工具'], ['园区接驳车方案', '货车防碰撞系统', '自动泊车模块'], ['矿山无人车队', '城市公交自动驾驶', '高速编队货运']],
   },
   energy: {
-    name: '电动出行', color: '#16A05A', needs: { dev: 0.45, design: 0.35, algo: 0.2 },
+    name: '电动出行', needs: { dev: 0.45, design: 0.35, algo: 0.2 },
     arpu: 7, market: 21000,
     products: ['充电雷达', '电池体检', '车友车库'],
     clients: ['满格充电', '静夜电池', '晴川光伏', '轻驰电摩', '绿岛租车', '风铃车队'],
@@ -45,18 +58,18 @@ export const TRACK_EXP = [0, 100, 450, 1400, 3500, 8000];
 
 export const TIERS = [
   null,
-  { name: '小单', size: [38, 62], rate: 262, ref: 22, pace: 3.4, rep: 0, repGain: 3 },
-  { name: '中单', size: [110, 180], rate: 246, ref: 33, pace: 9, rep: 12, repGain: 6 },
-  { name: '大单', size: [320, 500], rate: 238, ref: 45, pace: 22, rep: 45, repGain: 12 },
-  { name: '重点单', size: [850, 1250], rate: 236, ref: 57, pace: 48, rep: 120, repGain: 24 },
-  { name: '战略单', size: [2000, 2800], rate: 238, ref: 67, pace: 88, rep: 260, repGain: 45 },
+  { name: '小单', size: [52, 84], rate: 242, ref: 22, pace: 3.4, rep: 0, repGain: 3 },
+  { name: '中单', size: [150, 240], rate: 236, ref: 33, pace: 9, rep: 16, repGain: 6 },
+  { name: '大单', size: [500, 760], rate: 208, ref: 45, pace: 22, rep: 60, repGain: 12 },
+  { name: '重点单', size: [1400, 2000], rate: 180, ref: 57, pace: 48, rep: 170, repGain: 22 },
+  { name: '战略单', size: [3200, 4400], rate: 178, ref: 67, pace: 88, rep: 360, repGain: 36 },
 ];
 
 export const OFFICES = [
   { name: '车库', seats: 4, rent: 4000, move: 0, comfort: 0, stage: 0, note: '卷帘门一拉就开工' },
   { name: '共享办公', seats: 8, rent: 22000, move: 40000, comfort: 5, stage: 1, note: '有窗，有绿植，有邻居' },
-  { name: '整层办公', seats: 16, rent: 75000, move: 220000, comfort: 9, stage: 2, note: '终于有自己的前台' },
-  { name: '独栋总部', seats: 24, rent: 170000, move: 900000, comfort: 13, stage: 3, note: '楼顶能挂公司名字' },
+  { name: '整层办公', seats: 16, rent: 85000, move: 260000, comfort: 9, stage: 2, note: '终于有自己的前台' },
+  { name: '独栋总部', seats: 24, rent: 330000, move: 2600000, comfort: 13, stage: 3, note: '楼顶能挂公司名字' },
 ];
 
 export const GEAR = {
@@ -71,7 +84,7 @@ export const GEAR = {
     name: '服务器', icon: 'server', what: '产品最多承载',
     levels: [
       { name: '云端小机', v: 2500, up: 0, keep: 0 }, { name: '半柜机架', v: 12000, up: 30000, keep: 2500 },
-      { name: '三柜集群', v: 45000, up: 180000, keep: 12000 }, { name: '自建机房', v: 160000, up: 700000, keep: 38000 }],
+      { name: '三柜集群', v: 45000, up: 180000, keep: 12000 }, { name: '自建机房', v: 320000, up: 1200000, keep: 60000 }],
     fmt: v => `${v >= 10000 ? +(v / 10000).toFixed(1) + ' 万' : v}用户`,
   },
   lounge: {
@@ -102,6 +115,25 @@ export const STAGES = [
   { name: '车库创业', full: '车库创业', short: '车库' }, { name: '天使轮', full: '天使轮', short: '天使' }, { name: 'A 轮', full: ' A 轮', short: 'A 轮' },
   { name: 'B 轮', full: ' B 轮', short: 'B 轮' }, { name: '已上市', full: '上市', short: '敲钟' },
 ];
+/** B 轮到敲钟之间分三关，每过一关选一种奖励，不是一条长长的平路。 */
+export const GATES = [
+  { name: '规模关', next: '质量关', done: '审计师签字了', text: '三年的账一页页翻完，没有问题。券商愿意先给一点支持。',
+    opts: [{ t: '要一笔过桥资金', fx: [{ k: 'cash', v: 600000 }] }, { t: '请他们介绍大客户', fx: [{ k: 'rep', v: 40 }, { k: 'order', v: 1.2 }] }] },
+  { name: '质量关', next: '盈利关', done: '上市材料递上去了', text: '接下来是路演，要选一个重点讲给投资人听。',
+    opts: [{ t: '讲产品', fx: [{ k: 'users', v: 0.12 }] }, { t: '讲团队', fx: [{ k: 'moodAll', v: 10 }, { k: 'energyAll', v: 20 }] }, { t: '讲技术', fx: [{ k: 'research', v: 260 }] }] },
+  { name: '盈利关', next: '敲钟', done: '', text: '', opts: [] },
+];
+/** 防卡关：目标连续 days 天没有一点进展，投资人就放宽一档，当前阶段的门槛一次降 step，直到又看得到进展；最多降到 max。 */
+/** 请专利事务所集中申请：花钱换进度，越往后越贵，隔 30 天一次 */
+export const FILING = { gap: 30, boost: 0.6, cost: n => Math.round(26 * Math.pow(1.17, n)) * 1000 };
+export const EASE = { days: 45, step: 0.05, max: 0.5 };
+
+/** 订单条款：有些单不只是「做完收钱」 */
+export const TERMS = {
+  rush: { name: '加急', what: '期限短，报酬 +28%，晚一天扣 4%' },
+  care: { name: '长约', what: '交付后每月再付 6% 维护费，付 6 个月' },
+  star: { name: '标杆', what: '报酬少一些，准时交付口碑翻倍' },
+};
 
 export const INVESTORS = [
   [{ who: '街坊互助金', cash: 150000, eq: 0.06, note: '钱不多，管得也少' }, { who: '萤火天使', cash: 320000, eq: 0.14, note: '一次给足，能多招两个人' }],
@@ -110,9 +142,9 @@ export const INVESTORS = [
 ];
 
 export const FOUNDERS = [
-  { id: 'dev', role: 'dev', name: '工程师', line: '能一个人把东西做出来', skill: 36, look: 127, perk: '研发起步更快' },
-  { id: 'design', role: 'design', name: '设计师', line: '做出来的东西让人想用', skill: 34, look: 57, perk: '品质额外 +6', quality: 6 },
-  { id: 'biz', role: 'biz', name: '销售', line: '总能找到愿意付钱的人', skill: 34, look: 100, perk: '初始口碑 +8，多带 10 万现金', rep: 8, cash: 100000 },
+  { id: 'dev', role: 'dev', name: '工程师', line: '能一个人把东西做出来', skill: 36, look: 1001, perk: '研发起步更快' },
+  { id: 'design', role: 'design', name: '设计师', line: '做出来的东西让人想用', skill: 34, look: 1002, perk: '品质额外 +6', quality: 6 },
+  { id: 'biz', role: 'biz', name: '销售', line: '总能找到愿意付钱的人', skill: 34, look: 1003, perk: '初始口碑 +8，多带 10 万现金', rep: 8, cash: 100000 },
 ];
 
 const SUR = '林陈周许沈叶宋江程顾陆苏秦温梁谢夏方何罗唐韩曹余杜蒋魏钟姚谭'.split('');
@@ -122,4 +154,14 @@ export const NAME_SPACE = SUR.length * GIV.length;
 
 export const LEVELS = [0, 25, 40, 55, 70, 85];
 export const levelOf = s => { let l = 1; for (let i = 1; i < LEVELS.length; i++) if (s >= LEVELS[i]) l = i + 1; return l; };
-export const marketPay = s => Math.round((5000 + s * 180 + s * s * 2.6) / 100) * 100;
+export const marketPay = s => Math.round((5000 + s * 180 + s * s * 3.2) / 100) * 100;
+
+/** 每个阶段要达成的条件。数值由 test/bots.mjs 的自动试玩校准。 */
+export const NEED = [
+  { done: 10, rep: 46, heads: 4 },
+  { heads: 7, rev: 510000, prod: 1 },
+  { heads: 12, rev: 1550000, users: 16000, mood: 60 },
+  [{ heads: 20, rev: 4000000, users: 100000 }, { senior: 20, patent: 23, mood: 68 }, { rev: 13000000, profit: 8500000, share: 50 }],
+];
+/** 上市评级：身价（百万）× 速度系数 */
+export const RANKS = [[360, 'S', '时代公司'], [240, 'A', '行业头部'], [140, 'B', '稳稳当当'], [-1, 'C', '有惊无险']];
