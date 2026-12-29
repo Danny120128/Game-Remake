@@ -50,7 +50,7 @@ export function ReceiptBody({ r, S }) {
   if (r.kind === 'update') return <p>更新到第 {r.ver} 版，品质 {r.was} → {r.q}，新鲜度回满。</p>;
   const goal = C.goals(S).find(g => g.k === 'done');
   return <><Sum parts={[['签约时的定金', r.deposit], ['做完的尾款', r.rest]]} total={r.total} label="这单一共" />
-    <p class="cap">{r.q ? `标价 ${yuan(r.price)}，品质 ${r.q}，${r.qm >= 1 ? `多拿 ${Math.round((r.qm - 1) * 100)}%` : `少拿 ${Math.round((1 - r.qm) * 100)}%`}。` : ''}{r.onTime ? '准时交付，' : `晚了 ${r.late} 天，扣掉 ${Math.round(r.cut * 100)}%，`}口碑 {r.rep >= 0 ? '+' : '−'}{Math.abs(r.rep).toFixed(1)}。{goal && S.stage === 0 && r.nth <= goal.need ? `离天使轮：交付 ${r.nth} / ${goal.need}。` : ''}</p></>;
+    <p class="cap">{r.q ? `标价 ${yuan(r.price)}，品质 ${r.q}，${r.qm >= 1 ? `多拿 ${Math.round((r.qm - 1) * 100)}%` : `少拿 ${Math.round((1 - r.qm) * 100)}%`}。` : ''}{r.onTime ? '准时交付，' : `晚了 ${r.late} 天，扣掉 ${Math.round(r.cut * 100)}%，`}口碑 {r.rep >= 0 ? '+' : '−'}{Math.abs(r.rep).toFixed(1)}。{goal && S.stage === 0 && r.nth <= goal.need ? `离天使轮：交付 ${r.nth} / ${goal.need}。` : ''}</p></>;
 }
 const Receipts = ({ S }) => S.receipts.length > 0 && <Sec title="最近做完的" id="receipts">{S.receipts.slice(0, 6).map(r => <details class="card receipt" key={r.id}><summary><Track t={r.track} s={30} /><span class="grow"><b>{r.title}</b><small>{dayText(r.day)}</small></span><strong>{r.kind === 'order' ? yen(r.total) : r.kind === 'product' ? '上线' : `第 ${r.ver} 版`}</strong><Icon n="right" s={16} /></summary><ReceiptBody r={r} S={S} /></details>)}</Sec>;
 

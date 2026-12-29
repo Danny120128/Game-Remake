@@ -42,7 +42,7 @@ function ProductCard({ S, p, cap, total }) {
     {upg ? <p class="cap">第 {p.ver + 1} 版开发中，做了 {Math.floor(C.progress(upg.needs) * 100)}%。</p>
       : <div class="row deal"><div class="grow"><b>做新版本</b><p>{q.r.ids.length && Number.isFinite(q.f.days) ? <>占用 {q.r.ids.length} 人约 {Math.ceil(q.f.days)} 天，现在付 {yen(q.fee)}。一年大约多收 {yen(Math.max(0, q.plan.gain))}</> : `现在付 ${yen(q.fee)}，不过没有人空着`}</p></div><Btn id={`update-${p.id}`} onClick={() => openProduct(p.track, p)}>安排</Btn></div>}
     {on ? <p class="cap">推广还有 {Math.ceil(p.adUntil - S.day)} 天，用户涨得更快。</p> : <div class="row deal"><div class="grow"><b>推广 30 天</b><p>{ad.room < 0.05 ? '想用的人差不多都来了，推广没有效果' : <>约多来 {num(ad.more)} 人。四个月里花 {yen(ad.cost)}，多收约 {yen(ad.gain)}</>}</p></div><Btn id={`ad-${p.id}`} disabled={S.cash < ad.cost || ad.room < 0.05} onClick={() => act(() => C.startAd(S, p.id), 'coin')}>付 {yen(ad.cost)}</Btn></div>}
-    <details class="help"><summary><span class="q">≡</span>曲线和更多数据</summary>
+    <details class="help"><summary><span class="q"><Icon n="menu" s={13} /></span>曲线和更多数据</summary>
       <UsersChart hist={[...(p.hist[0] === 0 ? p.hist.slice(1) : p.hist), p.users]} cap={Math.max(0, cap - total + p.users)} want={want} />
       <div class="stats"><div><span>品质</span><Stars q={p.q} /><b class="w">{p.q}</b></div><div><span>市场</span><Meter v={p.users} max={want} h={10} /><b class="w">{num(p.users)} / {num(want)}</b></div><div><span>单价</span><Meter v={C.arpu(S, p)} max={22} h={10} /><b class="w">每月 {C.arpu(S, p).toFixed(1)} 元</b></div><div><span>新鲜度</span><Meter v={p.fresh * 100} c={p.fresh < 0.6 ? SEM.bad : BASE.ink2} h={10} /><b class="w">{Math.round(p.fresh * 100)}%</b></div></div>
       <p class="cap">市场容量是愿意用它的人数上限，品质、新鲜度和赛道热度会改变它。新鲜度每天掉一点，做新版本能回满，「维护产品」能让它掉得慢。</p>

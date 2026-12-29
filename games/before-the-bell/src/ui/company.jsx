@@ -48,7 +48,7 @@ function Revenue({ S, k }) {
   return <><div class="legend"><span><i style={{ background: BASE.ink2 }} />营收走势（推算）</span><span><i style={{ background: BRAND.main }} />哪天进账</span><span><i style={{ background: BASE.mute }} />哪天滚出 90 天</span></div><RevChart S={S} o={o} />
     <p class="lead">{!o.need ? `现在是 ${yen(now)}。` : now >= o.need ? `现在 ${yen(now)}，已经过了门槛 ${yen(o.need)}。` : o.eta > 0 ? <>按在做的单推算，<b>{o.eta} 天后</b>（{dayText(S.day + o.eta)}）达到 {yen(o.need)}。</> : <>按在做的单推算，最高到 {yen(o.peak)}，还差 <b>{yen(o.lack)}</b>。</>}{drop && ` ${drop.in} 天后「${drop.title}」的 ${yen(drop.amount)} 会滚出去。`}</p>
     <p class="cap">在手订单 {b.n} 张：定金 {yen(b.deposit)} 已经进了现金，但要等交付那天，才和尾款一起算营收。</p>
-    {rows.length > 0 && <details class="help"><summary><span class="q">≡</span>逐笔看</summary><table class="book"><tbody>{rows.map((g, i) => <tr key={i}><td>{Math.ceil(g.in)} 天后</td><td>{g.title}{g.up ? '交付' : '滚出'}</td><td>{g.up ? '+' : '−'}{yen(g.amount)}</td></tr>)}</tbody></table></details>}</>;
+    {rows.length > 0 && <details class="help"><summary><span class="q"><Icon n="menu" s={13} /></span>逐笔看</summary><table class="book"><tbody>{rows.map((g, i) => <tr key={i}><td>{Math.ceil(g.in)} 天后</td><td>{g.title}{g.up ? '交付' : '滚出'}</td><td>{g.up ? '+' : '−'}{yen(g.amount)}</td></tr>)}</tbody></table></details>}</>;
 }
 /** 近 90 天赚的钱：营收减支出，每一类都列出来 */
 function Profit({ S }) {
@@ -64,11 +64,11 @@ export function Company({ S, page }) {
     {(S.cash < 0 || out.pts.some(p => p[1] < 0 && p[0] <= 45)) && <Crisis S={S} out={out} />}
     <Goals S={S} />
     <Sec title="公司现在怎么样"><div class="kpis"><button type="button" id="kpi-money" onClick={() => go('money')}><small>现金还能撑</small><b class={run < 3 ? 'bad' : ''}>{Number.isFinite(run) ? months(run) : '不用愁'}</b></button><button type="button" id="kpi-month" onClick={() => set({ page: { open: 'month' } })}><small>{mName}现金进出</small><b>{signed(inc - exp)}</b></button><button type="button" id="kpi-rev" onClick={() => go('rev')}><small>近 90 天营收</small><b>{yen(C.rev90(S))}</b></button><button type="button" id="kpi-profit" onClick={() => go('profit')}><small>近 90 天赚的钱</small><b class={p90 < 0 ? 'bad' : ''}>{yen(p90)}</b></button></div></Sec>
-    <Fold id="f-money" title="现金还能撑多久" right={Number.isFinite(run) ? months(run) : '产品收入够付开支'} open={open === 'money'}><CashChart S={S} out={out} /><p class={`cap ${out.low < 0 ? 'bad' : ''}`}>{out.low < 0 ? '照现在的项目推算，90 天内账户会见底。' : out.drops.length ? '虚线是推算，圆点是预计交付、尾款到账的日子。' : '手上没有待收的尾款，虚线只剩固定开支。'}</p>
+    <Fold id="f-money" title="现金还能撑多久" right="走势和算法" open={open === 'money'}><CashChart S={S} out={out} /><p class={`cap ${out.low < 0 ? 'bad' : ''}`}>{out.low < 0 ? '照现在的项目推算，90 天内账户会见底。' : out.drops.length ? '虚线是推算，圆点是预计交付、尾款到账的日子。' : '手上没有待收的尾款，虚线只剩固定开支。'}</p>
       <p class="cap" id="how-run">怎么算的：现金 {yen(S.cash)}，除以每月净支出 {yen(Math.max(0, -m.net))}（工资、租金、设备、福利一共 {yen(m.fixed)}，减去产品收入 {yen(m.product)}）。没把还没到账的尾款和新单算进去，所以是往坏里估。</p></Fold>
-    <Fold id="f-rev" title="近 90 天营收" right={yen(C.rev90(S))} open={open === 'rev'}><Revenue S={S} k={k} /></Fold>
-    <Fold id="f-profit" title="近 90 天赚的钱" right={yen(p90)} open={open === 'profit'}><Profit S={S} /></Fold>
-    <Fold id="f-month" title={`${mName}现金进出`} right={signed(inc - exp)} open={open === 'month'}>{flow('进账', INC, inc, BRAND.main)}{flow('支出', EXP, exp, BASE.ink2)}<p class="cap">这里按钱实际进出那天算，签约的定金当天就在里面，所以和「营收」对不上是正常的。</p></Fold>
+    <Fold id="f-rev" title="近 90 天营收" right="走势和逐笔" open={open === 'rev'}><Revenue S={S} k={k} /></Fold>
+    <Fold id="f-profit" title="近 90 天赚的钱" right="每类收支" open={open === 'profit'}><Profit S={S} /></Fold>
+    <Fold id="f-month" title={`${mName}现金进出`} right="每类进出" open={open === 'month'}>{flow('进账', INC, inc, BRAND.main)}{flow('支出', EXP, exp, BASE.ink2)}<p class="cap">这里按钱实际进出那天算，签约的定金当天就在里面，所以和「营收」对不上是正常的。</p></Fold>
     <Fold id="f-log" title="动态" right={S.log[0] ? S.log[0].text.slice(0, 12) + (S.log[0].text.length > 12 ? '…' : '') : ''} open={open === 'log'}><ol class="log">{S.log.slice(0, more ? 40 : 8).map((l, i) => { const d = dateOf(l.day); return <li key={i} class={l.type}><time>{d.y} 年 {d.m} 月</time><span>{l.text}{l.amount ? <b> {signed(l.amount)}</b> : null}</span></li>; })}{!S.log.length && <li><span>还没有动态</span></li>}</ol>{S.log.length > 8 && <button type="button" class="link" onClick={() => setMore(!more)}>{more ? '收起' : '看更多'}</button>}</Fold>
     <div class="row next2"><Btn icon="study" id="open-guide2" onClick={() => go('guide')}>创业路线</Btn><Btn icon="menu" id="open-settings" onClick={() => go('settings')}>存档与设置</Btn></div>
   </>;

@@ -62,7 +62,7 @@ function Stack({ S }) {
   const open = ui.tab || ui.staff, R = ui.skip, now = clock();
   if (R && R.state === 'run') return <div class="stack"><SkipBar S={S} /></div>;
   if (ui.staff || (open && narrow())) return null;
-  return <div class="stack">{R && !open ? <SkipCard S={S} /> : ui.card && !open ? <FirstCard S={S} /> : null}{!(R && !open) && <Next S={S} />}{now === 'off' && !open && !R && !ui.coach && <button type="button" class="btn gold resume" id="resume" onClick={carryOn}><Icon n="play" s={18} /><span>继续</span></button>}</div>;
+  return <div class="stack">{R && !open ? <SkipCard S={S} /> : ui.card && !open ? <FirstCard S={S} /> : null}{!(R && !open) && <Next S={S} />}{now === 'off' && !open && !R && !ui.coach && <button type="button" class="btn main resume" id="resume" onClick={carryOn}><Icon n="play" s={18} /><span>继续</span></button>}</div>;
 }
 
 /* ---------- 面板 ---------- */
