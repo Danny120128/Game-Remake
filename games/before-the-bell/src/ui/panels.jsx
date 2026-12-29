@@ -36,12 +36,13 @@ export function ProjectCard({ P, S }) {
       <label class="switch"><input type="checkbox" id={`sprint-${P.id}`} checked={P.sprint} onChange={() => act(() => { P.sprint = !P.sprint; })} /><i /><span>冲刺{gain.pct > 0 && <small>快 {gain.pct}%</small>}</span></label><Btn onClick={() => openTeam(P.id)}>换人</Btn></div>
   </article>;
 }
+const waitText = (S, title, d) => { const n = C.freeStaff(S).filter(p => !p.rest).length; return `${n ? `有空的 ${n} 个人赶不上期限` : '人都在忙'}。「${title}」约 ${d} 天后交付，那时人手就够了。`; };
 /** 做不完时说清楚差在哪，并给一个能直接去做的按钮 */
 export function Why({ S, job, w }) {
-  return w.kind === 'wait' ? <div class="why"><Icon n="clock" s={18} /><p class="grow">人都在忙。「{w.title}」约 {Math.max(1, Math.ceil(w.days))} 天后交付，那时就有人手。</p></div>
+  return w.kind === 'wait' ? <div class="why"><Icon n="clock" s={18} /><p class="grow">{waitText(S, w.title, Math.max(1, Math.ceil(w.days)))}</p></div>
     : <div class="why"><Icon n="team" s={18} /><p class="grow">{w.big ? '这张单太大，现在的团队差得远。' : '现有人手按期做不完。'}建议先招{D.ROLES[w.role].name}。</p><Btn onClick={() => go('hire', w.role)}>去招{D.ROLES[w.role].name}</Btn></div>;
 }
-function OrderCard({ o, S, quiet }) {
+function OrderCard({ o, S }) {
   const full = S.projects.length >= C.parallel(S), k = [o.id, ui.rev, Math.floor(S.day)], r = useMemo(() => C.fitOf(S, o), k), w = useMemo(() => !o.gone && !r.ok && !full ? C.whyNot(S, o) : null, k);
   const left = Math.max(1, Math.ceil(o.ttl - (S.day - o.born)));
   if (o.gone) return <div class="card order off" id={`order-${o.id}`}><div class="row"><Track t={o.track} /><div class="grow"><h4>{o.title}</h4><p>{o.client}，{D.TIERS[o.tier].name}</p></div><span class={`stamp ${o.gone}`}><Icon n={o.gone === 'signed' ? 'check' : 'close'} s={16} w={2.8} />{o.gone === 'signed' ? '已签约' : '已撤单'}</span></div></div>;
@@ -49,11 +50,12 @@ function OrderCard({ o, S, quiet }) {
     <div class="row"><Track t={o.track} /><div class="grow"><h4>{o.title} <Term t={o.term} />{o.bonus && <span class="tag">溢价</span>}</h4><p>{o.client}，{D.TIERS[o.tier].name}</p></div><strong class="pay">{yen(o.pay)}<small>{o.days} 天内交</small></strong></div>
     <Needs needs={o.needs} h={18} text />
     <div class="row"><span class={`fit ${full ? 'wait' : r.ok ? 'ok' : 'hard'}`}><Icon n={full ? 'lock' : r.ok ? 'check' : 'alert'} s={16} w={2.6} />{full ? '项目位满了' : r.ok ? `${r.ids.length} 人，约 ${Math.ceil(r.days)} 天做完` : !r.ids.length ? '没有空闲的人' : Number.isFinite(r.days) ? `做完要 ${Math.ceil(r.days)} 天，会迟到` : '现在的人做不完'}</span><span class={`ttl ${left <= 5 ? 'bad' : ''}`}>{left} 天后撤单</span></div>
-  </button>{w && !(quiet && w.kind === 'wait') && <Why S={S} job={o} w={w} />}</article>;
+  </button>{w && w.kind !== 'wait' && <Why S={S} job={o} w={w} />}</article>;
 }
 export function Orders({ S, page }) {
   const doing = page && page.doing, live = C.openOrders(S), cap = C.parallel(S), t = C.maxTier(S), next = D.TIERS[t + 1], free = C.freeStaff(S).filter(p => !p.rest).length;
   const soon = useMemo(() => S.projects.filter(p => p.team.length).map(p => ({ t: p.title, d: Math.max(1, Math.ceil(C.forecast(S, p, p.team, p.sprint).days)) })).sort((a, b) => a.d - b.d)[0], [ui.rev, Math.floor(S.day)]);
+  const wait = soon && S.projects.length < cap && live.length > 0 && !live.some(o => C.fitOf(S, o).ok) && live.some(o => C.whyNot(S, o).kind === 'wait'); // 一张都接不了又只差人手时，在最上面说一次
   return <>
     <div class="seg" role="tablist"><button type="button" role="tab" id="seg-new" aria-selected={!doing} onClick={() => { play('tap'); set({ page: null }); }}>新订单 {live.length}</button><button type="button" role="tab" id="seg-doing" aria-selected={!!doing} onClick={() => { play('tap'); set({ page: { doing: true } }); }}>在做 {S.projects.length} / {cap}</button></div>
     {doing ? <>
@@ -62,8 +64,8 @@ export function Orders({ S, page }) {
       {S.projects.length >= cap ? <div class="card note"><Icon n="lock" /><p class="grow">{cap} 个项目位都用上了。升级协作区可以同时做更多。</p><Btn onClick={() => go('gear', 'meet')}>看协作区</Btn></div> : S.projects.length > 0 && <p class="cap">还空着 {cap - S.projects.length} 个项目位，{free} 个人有空。</p>}
     </> : <>
       {S.stage >= 2 && <div class="card auto"><label class="switch line"><input type="checkbox" id="auto" checked={S.auto} onChange={() => act(() => { S.auto = !S.auto; })} /><i /><span class="grow">自动接单<small>每天看一次列表，合适就签</small></span></label><Help q="什么样的单会自动接"><ol>{C.AUTO_RULES.map(r => <li key={r}>{r}</li>)}</ol></Help></div>}
-      {!free && live.length > 0 && S.projects.length < cap && soon && <div class="card note"><Icon n="clock" /><p class="grow">人都在忙。最快是「{soon.t}」，约 {soon.d} 天后交付，那时就有人手。</p></div>}
-      {S.orders.map(o => <OrderCard key={o.id} o={o} S={S} quiet={!free} />)}{!S.orders.length && <p class="empty">订单都接完了，几天内会有新的。有空的市场同事越多，来得越快。</p>}
+      {wait && <div class="card note"><Icon n="clock" /><p class="grow">{waitText(S, soon.t, soon.d)}</p></div>}
+      {S.orders.map(o => <OrderCard key={o.id} o={o} S={S} />)}{!S.orders.length && <p class="empty">订单都接完了，几天内会有新的。有空的市场同事越多，来得越快。</p>}
       <article class="card" id="rep-card"><div class="row"><div class="grow"><h4>口碑 {Math.floor(S.rep)}</h4><p>{next ? `到 ${next.rep} 就能接${next.name}` : '所有等级的单都能接了'}</p></div></div>{next && <Meter v={S.rep - D.TIERS[t].rep} max={next.rep - D.TIERS[t].rep} h={10} />}
         <Help q="口碑怎么涨"><p>准时交付就涨，单越大、品质越高涨得越多：现在一张{D.TIERS[t].name}大约 +{Math.round(C.repGain(S, { tier: t }, 65))}。晚交会掉。没派到项目上的人可以「写案例」，也会慢慢涨。</p></Help></article>
       <Sec title="赛道行情" right="热度越高，报价越高"><div class="grid2">{D.TRACK_KEYS.map(k => { const T = S.tracks[k], d = T.goal - T.heat, lv = C.trackLevel(S, k); return <div class="card heat" key={k}><div class="row"><Track t={k} s={30} /><h4 class="grow">{D.TRACKS[k].name}</h4></div><div class="row"><Spark data={[...T.hist.slice(-9), T.heat]} w={74} h={34} min={0.55} max={1.55} base={1} /><b>{Math.round(T.heat * 100)}%<Icon n={d > 0.06 ? 'up' : d < -0.06 ? 'down' : 'right'} s={16} w={2.6} c={d > 0.06 ? SEM.good : d < -0.06 ? SEM.bad : BASE.mute} /></b></div><p>经验 {lv} 级{lv ? `，报价 +${lv * 4}%` : ''}</p></div>; })}</div></Sec>
@@ -138,7 +140,7 @@ export function Products({ S }) {
     {room > 0 ? <Sec title="做一款新产品" right={`还能做 ${room} 款`}>{plans.map(({ t, j, q, plan }) => { const T = D.TRACKS[t]; return <button type="button" class="card newp" id={`new-${t}`} key={t} onClick={() => openProduct(t)}><div class="row"><Track t={t} s={38} /><div class="grow"><h4>{j.title}</h4><p>{T.name}{S.products.some(p => p.track === t) ? '，这条赛道已有一款' : ''}</p></div><strong class="pay">{yen(plan.i90)}<small>上线 3 个月时每月</small></strong></div>
       <Meter v={plan.i90} max={top} c={BRAND.main} h={8} />
       <p>{num(plan.u90)} 用户 × 每人每月 {C.arpu(S, { track: t, cut: 1 }).toFixed(1)} 元。投入 {yen(plan.cost)}（含人力），{payback(plan.back)}。</p></button>; })}<p class="cap">按现在的团队品质估算。市场大的单价低，单价高的市场小；经验多的赛道，用户上限更高。</p></Sec>
-      : slots < 3 && <p class="empty">到{D.STAGES[S.stage + 1].name}可以多做一款产品。</p>}
+      : slots < 3 && <p class="empty">{`到 ${D.STAGES[S.stage + 1].name} 可以多做一款产品。`}</p>}
   </>;
 }
 

@@ -27,10 +27,10 @@ try { G.scene = new Scene(canvas, { onPick, onHover, calm: ui.calm }); G.scene.i
 
 const copy = o => JSON.parse(JSON.stringify(o));
 /** 进入一家公司。旧版存档在这里升级，升级不了就留在标题页说明原因。 */
-function enter(raw, slot) {
+function enter(raw, slot, still) {
   const old = raw.v < C.VERSION, S = C.migrate(raw); if (!S) { set({ screen: 'title' }); return false; }
   G.S = S; const sc = G.scene; if (sc) { sc.endBell(); sc.reset(); sc.resetView(); } C.sweep(S); S.news.length = 0; lastNews = S.nid; ckDay = Math.floor(S.day / 90);
-  set({ screen: 'game', slot, tab: null, page: null, staff: null, modal: old ? 'moved' : null, coach: 0, toasts: [], speed: ui.last, ipo: 0, hover: null, rev: ui.rev + 1 }); S.rev = ui.rev; layout(); save(); return true;
+  set({ screen: 'game', slot, tab: null, page: null, staff: null, modal: old ? 'moved' : null, coach: 0, toasts: [], speed: still ? 0 : ui.last, ipo: 0, hover: null, rev: ui.rev + 1 }); S.rev = ui.rev; layout(); save(); return true;
 }
 const api = {
   narrow,
@@ -39,7 +39,7 @@ const api = {
   /** 破产后回档 */
   back(S) { enter(copy(S), ui.slot); },
   /** 存档码载入：放进空位；没有空位时替换当前这家 */
-  take(S, here) { save(); const i = here ? ui.slot : freeSlot() ?? ui.slot; disk.del('ck' + i); return enter(copy(S), i); },
+  take(S, here) { save(); const i = here ? ui.slot : freeSlot() ?? ui.slot; disk.del('ck' + i); return enter(copy(S), i, ui.speed === 0); }, // 本来停着的，载入后也停着
   title() { if (G.S && !G.S.over) save(); if (G.scene) { G.scene.endBell(); G.scene.reset(); G.scene.resetView(); } demo = C.showcase(); G.S = null; set({ screen: 'title', tab: null, page: null, staff: null, modal: null, coach: 0, ipo: 0, toasts: [] }); layout(); },
 };
 let lastNews = 0, ckDay = 0;

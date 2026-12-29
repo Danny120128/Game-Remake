@@ -364,7 +364,7 @@ export function demand(S, p) {
   const T = D.TRACKS[p.track];
   return T.market * Math.pow(p.q / 60, 1.5) * (0.35 + 0.65 * p.fresh) * (0.6 + 0.4 * S.tracks[p.track].heat) * (1 + 0.12 * trackLevel(S, p.track)) * (1 + 0.16 * Math.min(8, p.ver - 1));
 }
-const launchUsers = (S, track, q) => Math.round(demand(S, { track, q, fresh: 1, ver: 1 }) * 0.04 + S.rep * 3);
+const launchUsers = (S, track, q) => Math.round(demand(S, { track, q, fresh: 1, ver: 1 }) * 0.055 + S.rep * 3);
 export function growth(S) { return 0.010 + 0.0003 * sum(onDuty(S, 'sell').map(p => p.skill * moodRate(p.mood))) / Math.max(1, S.products.length); }
 /** 新鲜度每天掉多少：有人维护就掉得慢，最多慢六成 */
 export const fade = S => 0.0024 * (1 - Math.min(0.6, sum(onDuty(S, 'care').map(p => p.skill)) / 160 / Math.max(1, S.products.length)));
@@ -647,6 +647,8 @@ export function shortRole(S) {
 }
 /** 谁最需要照顾、该做什么：薪水低就调薪，累了就放假 */
 export const bestFix = (S, p) => (!p.founder && fair(p) < 0.97 && !inDeal(S, p) ? 'raise' : p.energy < 45 && !(p.away > 0) ? 'break' : p.founder ? 'break' : 'raise');
+/** 空闲的人 90 天内做得出来，才提醒做产品 */
+const canMake = (S, t, p) => fitOf(S, { ...productJob(S, t, p), id: p ? `up${p.id}` : `np${t}` }).ok;
 export const doableNow = S => openOrders(S).filter(o => fitOf(S, o).ok);
 export const snooze = (S, id) => { (S.snooze ||= {})[id] = S.day + 45; };
 export const TIGHT = 6; // 跑道少于 6 个月，不推花钱的事
@@ -671,8 +673,8 @@ function* steps(S, say) {
     if (forecast(S, P, [...P.team, ...idle.map(p => p.id)], P.sprint).days < now * 0.85) yield say('late', 'bad', `「${P.title}」会迟到，加人`, 'project', { project: P.id });
   }
   const making = S.projects.filter(p => p.kind === 'product').length;
-  if (slot && idle.length >= 2 && S.products.length + making < productSlots(S) && S.cash > fixed * 2.2) yield say('product', 'tip', S.products.length ? '还能再做一款产品' : '做一款自家产品，每月都有收入', 'products');
-  const old = slot && idle.length >= 2 && S.cash > fixed && S.products.find(p => p.fresh < 0.62 && !S.projects.some(x => x.product === p.id));
+  if (slot && idle.length >= 2 && S.products.length + making < productSlots(S) && S.cash > fixed * 2.2 && D.TRACK_KEYS.some(t => canMake(S, t))) yield say('product', 'tip', S.products.length ? '还能再做一款产品' : '做一款自家产品，每月都有收入', 'products');
+  const old = slot && idle.length >= 2 && S.cash > fixed && S.products.find(p => p.fresh < 0.62 && !S.projects.some(x => x.product === p.id) && canMake(S, p.track, p));
   if (old) yield say('old', 'tip', `「${old.name}」该更新了`, 'products');
   if (can()) yield say('idle', 'tip', idle.length === 1 ? `${idle[0].founder ? '你' : idle[0].name}有空，可以接一单` : `${idle.length} 个人有空，可以接一单`, 'orders');
   const low = underpaid(S); if (low.length && runwayAfter(S, 0, raiseAllCost(S)) >= 2) yield say('pay', 'tip', `${low.length === 1 ? low[0].name : low.length + ' 个人'}的薪水低于市场`, 'team');

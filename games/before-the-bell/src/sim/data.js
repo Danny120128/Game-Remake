@@ -157,7 +157,7 @@ export const marketPay = s => Math.round((5000 + s * 180 + s * s * 3.2) / 100) *
 /** 每个阶段要达成的条件。数值由 test/bots.mjs 的自动试玩校准。 */
 export const NEED = [
   { done: 11, rep: 46, heads: 4 },
-  { heads: 7, rev: 460000, prod: 1 },
+  { heads: 7, rev: 510000, prod: 1 },
   { heads: 12, rev: 1550000, users: 16000, mood: 60 },
   [{ heads: 20, rev: 4000000, users: 100000 }, { senior: 20, patent: 23, mood: 68 }, { rev: 11500000, profit: 7500000, share: 50 }],
 ];
