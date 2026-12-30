@@ -16,5 +16,5 @@ for (const g of games) {
   const html = fs.readFileSync(path.join(dir, 'index.html'), 'utf8').replace('<!--CSS-->', () => `<style>${fonts}${css}</style>`).replace('<!--JS-->', () => `<script>${js.replace(/<\/script/gi, '<\\/script')}</script>`);
   fs.writeFileSync(path.join(out, 'index.html'), html); console.log(g, (html.length / 1024).toFixed(0) + ' KB');
 }
-// 只有一款游戏时，根地址直接进游戏；以后有第二款再换成目录页
-if (games.length === 1) fs.writeFileSync(path.join(root, 'dist/index.html'), `<!DOCTYPE html><meta charset="utf-8"><title>游戏</title><meta http-equiv="refresh" content="0;url=./${games[0]}/"><a href="./${games[0]}/">进入游戏</a>`);
+// 根地址始终进《敲钟之前》；其他游戏用自己的网址（如 /nienie/），不做目录页
+fs.writeFileSync(path.join(root, 'dist/index.html'), `<!DOCTYPE html><meta charset="utf-8"><title>游戏</title><meta http-equiv="refresh" content="0;url=./before-the-bell/"><a href="./before-the-bell/">进入游戏</a>`);
