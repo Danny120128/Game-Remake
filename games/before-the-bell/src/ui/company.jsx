@@ -39,7 +39,7 @@ function Crisis({ S, out, want }) {
     <tr><td>现在欠</td><td /><td>−{yen(r.owe)}</td></tr><tr><td>到期限前，工资租金还要付</td><td /><td>−{yen(r.burn)}</td></tr>
     <tr><td>期限前会到账</td><td>{r.due ? '在做项目的尾款、欠款' : '在做的项目都赶不上'}</td><td>+{yen(r.due)}</td></tr>
     <tr><td>现在接单能收的定金</td><td>{r.n ? `最多同时接 ${r.n} 张` : '没有人手或没有单'}</td><td>+{yen(r.deposit)}</td></tr>{r.fund > 0 && <tr><td>融资条件已经齐了</td><td>最多能拿</td><td>+{yen(r.fund)}</td></tr>}</tbody></table>
-    <p class="lead">{r.short <= 0 ? '凑得上，但要现在就动手。' : <>就算都收齐，还差约 <b>{yen(r.short)}</b>。{Number.isFinite(r.fast) ? `最快的一张单也要 ${Math.ceil(r.fast)} 天才能收尾款${r.fast > r.left ? '，赶不上' : ''}。` : ''}光靠接单，多半救不回来。</>}</p>{r.short > 0 && <p class="cap">{old ? '清算后可以回到之前的存档点重来，公司名和人都在。' : '清算后可以重新开一家，这家的经历还能翻看。'}</p>}</div><Ways S={S} m={m} r={r} /></Sec></div>;
+    <p class="lead">{r.short <= 0 ? '凑得上，但要现在就动手。' : <>就算都收齐，还差约 <b>{yen(r.short)}</b>。{Number.isFinite(r.fast) ? `最快的一张单也要 ${Math.ceil(r.fast)} 天才能收尾款${r.fast > r.left ? '，赶不上' : ''}。` : ''}光靠接单，多半救不回来。</>}</p>{r.short > 0 && <p class="cap">{old ? '清算后可以回到之前的存档点重来，公司名和人都在。' : '清算后可以重新开一家。'}</p>}</div><Ways S={S} m={m} r={r} /></Sec></div>;
 }
 function Ways({ S, m, r }) {
   return <div class="acts tight">{r && r.fund > 0 && <Btn icon="flag" onClick={() => go('fund')}>去见投资人</Btn>}{C.openOrders(S).length > 0 && <Btn icon="orders" onClick={() => go('orders')}>看订单，签约先收三成定金</Btn>}{S.perk > 0 && <Btn icon="gift" onClick={() => act(() => C.setPerk(S, S.perk - 1), 'drop')}>福利降到「{D.PERKS[S.perk - 1].name}」，每月省 {yen((D.PERKS[S.perk].cost - D.PERKS[S.perk - 1].cost) * S.staff.length)}</Btn>}{m.pay > 0 && <Btn icon="team" onClick={() => go('team')}>薪水每月 {yen(m.pay)}，看看团队</Btn>}</div>;

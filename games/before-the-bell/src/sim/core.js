@@ -68,6 +68,11 @@ function from2(S) {
   if (S.dir) S.dir.n ||= {}; delete S.snooze;
   S.from ||= S.v; S.v = 3;
 }
+/** 存档点：进入每个阶段时、账户变负时各存一份（why）。最多留 max 个，变负的只留最近一次，而且至少一个是现金为正的 */
+export function keepPoints(list, S, why, max = 3) {
+  const all = [...list.filter(c => !(why === 'red' && c.ck === 'red' && c.gid === S.gid)), { ...JSON.parse(JSON.stringify(S)), ck: why }]; let out = all.slice(-max);
+  if (!out.some(c => c.cash > 0)) { const good = all.filter(c => c.cash > 0).pop(); if (good) out = [good, ...out.slice(1)]; } return out;
+}
 /** 支出的五个去处。近 90 天按天记，「近 90 天赚的钱」点开能看到钱花在哪。 */
 export const OUT = ['pay', 'rent', 'gear', 'perk', 'invest'];
 const blankOut = () => Object.fromEntries(OUT.map(k => [k, Array(90).fill(0)]));
@@ -176,6 +181,8 @@ const moodRate = m => 0.7 + 0.45 * m / 100;
 export function outputOf(S, p, sprint = false) {
   return p.skill / 10 * moodRate(p.mood) * (1 + D.GEAR.pc.levels[S.gear.pc].v) * (sprint ? SPRINT : 1);
 }
+/** 这个人放到这件事上，每天真正推进多少。本岗位的活没有或做完了，就是兼做，按折算 */
+export function outputFor(S, p, needs, sprint = false) { const n = needs[p.role], own = !!n && n.done < n.all; return { own, v: outputOf(S, p, sprint) * (own ? 1 : helpRate(p)) }; }
 /** 不是本岗位的活，效率打折；创始人是多面手 */
 export const helpRate = p => p.founder ? 0.75 : 0.4;
 function tireStep(p, working, sprint, recover, dt) {
@@ -377,7 +384,7 @@ export function signOrder(S, orderId, ids, sprint = false, auto = false) {
   const deposit = depositOf(o);
   const P = { ...o, needs: Object.fromEntries(Object.entries(o.needs).map(([r, n]) => [r, { ...n }])), kind: 'order', start: S.day, due: S.day + o.days, team: ids.slice(), sprint, paid: deposit, sprintDays: 0, slot: freeSlot(S) };
   o.gone = 'signed'; o.goneAt = S.day; if (auto) S.orders = S.orders.filter(x => x !== o);
-  S.projects.push(P); money(S, deposit, 'project');
+  pull(S, P); S.projects.push(P); money(S, deposit, 'project');
   note(S, auto ? 'auto' : 'money', auto ? `自动接了「${P.title}」，派了 ${ids.length} 个人` : `签下「${o.title}」，先收三成定金`, { project: P.id, amount: deposit, tab: 'doing' });
   return P;
 }
@@ -394,6 +401,12 @@ export function dropProject(S, pid) {
   if (P.kind === 'order') { money(S, -P.paid, 'invest'); S.rep = Math.max(0, S.rep - dropRep(P)); }
   note(S, 'bad', P.kind === 'order' ? `退掉了「${P.title}」，定金退回` : `停掉了「${P.title}」`, { amount: P.kind === 'order' ? -P.paid : 0 }); return true;
 }
+/** 从别的项目借人来：先算那边会怎样。lent 是已经借走的人 */
+export function lendCost(S, id, lent = []) {
+  const P = projectOf(S, id); if (!P) return null; const now = P.team.filter(i => !lent.includes(i)), rest = now.filter(i => i !== id), from = forecast(S, P, now, P.sprint).days, to = forecast(S, P, rest, P.sprint).days, over = d => P.due && Number.isFinite(d) ? Math.max(0, Math.ceil(S.day + d - P.due - 0.4)) : 0;
+  return { P, from, to, late: over(to), was: over(from), none: !rest.length };
+}
+const pull = (S, P) => { for (const o of S.projects) if (o !== P) o.team = o.team.filter(i => !P.team.includes(i)); }; // 借来的人从原项目撤下
 const lateStep = P => P.term === 'rush' ? 0.04 : 0.02;
 export function lateMul(S, p, at = S.day) { return p.due ? 1 - clamp(Math.floor(at - p.due) * lateStep(p), 0, 0.5) : 1; }
 /** 清算那天是第几天；账户没变负就是 null */
@@ -484,6 +497,7 @@ export function trend(S, p) { const h = p.hist, was = h[Math.max(0, h.length - 1
 export function productFact(S, p) {
   const cap = serverCap(S), load = users(S) / cap, want = demand(S, p), fmt = v => wan(Math.round(v));
   if (load > 0.92) return { k: 'server', bad: true, text: `服务器快满了（${Math.min(100, Math.round(load * 100))}%），新用户进不来` };
+  if (p.users > want * 1.02 && trend(S, p) > 0) return { k: 'top', text: `快到顶了，近 30 天还在涨，但市场容量只有约 ${fmt(want)}` };
   if (p.users > want * 1.02) return { k: 'shrink', bad: true, text: p.fresh < 0.75 ? '版本旧了，用户在慢慢离开' : '这条赛道变冷了，用户在慢慢离开' };
   if (p.fresh < 0.62) return { k: 'old', bad: true, text: '版本旧了，用户涨得比以前慢' };
   if (p.users > want * 0.85) return { k: 'full', text: `想用它的人差不多都来了（市场容量约 ${fmt(want)}）` };
@@ -512,7 +526,7 @@ export function startProduct(S, job, ids, sprint = false) {
   if (job.kind === 'product' && S.products.length + S.projects.filter(p => p.kind === 'product').length >= productSlots(S)) return null;
   money(S, -cost, 'invest');
   const P = { ...job, id: uid(S), start: S.day, due: 0, team: ids.slice(), sprint, paid: 0, pay: 0, sprintDays: 0, client: S.company, slot: freeSlot(S) };
-  S.projects.push(P); return P;
+  pull(S, P); S.projects.push(P); return P;
 }
 export function closeProduct(S, id) { S.products = S.products.filter(p => p.id !== id); S.projects = S.projects.filter(p => p.product !== id); }
 
@@ -545,7 +559,9 @@ export function train(S, id) { const p = person(S, id); if (!p || p.away > 0 || 
 export function giveBreak(S, id) { const p = person(S, id); if (!p || p.away > 0) return false; p.away = 5; p.awayWhy = 'break'; return true; }
 export function setDuty(S, id, k) { const p = person(S, id); if (p) p.duty = k; }
 export function gearLimit(S) { return Math.min(3, S.office + 1); }
-export function upgradeGear(S, k) { const l = S.gear[k] + 1, L = D.GEAR[k].levels[l]; if (!L || l > gearLimit(S) || S.cash < L.up) return false; money(S, -L.up, 'invest'); S.gear[k] = l; note(S, 'good', `${D.GEAR[k].name}换成${L.name}`, { fx: 'gear', gear: k }); return true; }
+/** 还没到能做产品的阶段，服务器买了也没用；已经买过的不动 */
+export const gearLock = (S, k) => k === 'server' && !productSlots(S) && !S.products.length;
+export function upgradeGear(S, k) { if (gearLock(S, k)) return false; const l = S.gear[k] + 1, L = D.GEAR[k].levels[l]; if (!L || l > gearLimit(S) || S.cash < L.up) return false; money(S, -L.up, 'invest'); S.gear[k] = l; note(S, 'good', `${D.GEAR[k].name}换成${L.name}`, { fx: 'gear', gear: k }); return true; }
 export function moveOffice(S) { const o = D.OFFICES[S.office + 1]; if (!o || S.stage < o.stage || S.cash < o.move) return false; money(S, -o.move, 'invest'); S.office++; for (const p of S.staff) p.boost = clamp(p.boost + 6, -20, 16); mile(S, `搬进${o.name}`); note(S, 'good', `搬进${o.name}，现在有 ${o.seats} 个工位`, { fx: 'move' }); return true; }
 export function setPerk(S, i) { S.perk = i; }
 export const partyCost = S => 1500 * S.staff.length;

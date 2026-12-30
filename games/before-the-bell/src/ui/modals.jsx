@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'preact/hooks';
 import * as C from '../sim/core.js';
 import * as D from '../sim/data.js';
 import { eventView, choose, hintsOf } from '../sim/director.js';
-import { G, ui, set, act, go, disk, exportCode, importCode, valid, checkpoints, slots, oldSaves, freeSlot, wipe, touch, A } from './store.js';
+import { G, ui, set, act, answer, go, disk, exportCode, importCode, valid, checkpoints, slots, oldSaves, freeSlot, wipe, touch, A } from './store.js';
 import { Icon, Face, Btn, Meter, useWidth, yen, num, dateOf } from './bits.jsx';
 import { BASE, BRAND } from '../design.js';
 import { play, setSound, wake } from '../../../../shared/sound.js';
@@ -15,8 +15,10 @@ const Hints = ({ list, label }) => <span>{label && <em>{label}</em>}{list.map((h
 export function EventBox({ S }) {
   const v = eventView(S), who = v.who ? C.person(S, v.who) : v.id === 'rookie' ? { role: v.data.role, look: v.data.look ?? 0 } : null;
   return <Sheet cls={`event k-${v.kind}`} label={v.title}><div class="pic">{who ? <Face p={who} s={92} /> : <span><Icon n={EV_ICON[v.id] || 'alert'} s={46} w={1.7} /></span>}</div><h2>{v.title}</h2><p>{v.text}</p>{ui.skip && ui.skip.state === 'held' && <p class="cap skipnote">快进停在这里。选完以后，可以接着快进到「{ui.skip.title}」完成。</p>}
-    <div class="opts">{v.options.map((o, i) => <button type="button" key={i} id={`opt-${i}`} disabled={o.off} onClick={() => act(() => choose(S, i), v.kind === 'good' ? 'coin' : 'tap')}><b>{o.t}</b><Hints list={o.hints} label={o.label} /></button>)}</div></Sheet>;
+    <div class="opts">{v.options.map((o, i) => <button type="button" key={i} id={`opt-${i}`} disabled={o.off} onClick={() => answer(() => choose(S, i), v.kind === 'good' ? 'coin' : 'tap')}><b>{o.t}</b><Hints list={o.hints} label={o.label} /></button>)}</div><Btn kind="ghost wide" id="event-peek" onClick={() => { play('tap'); set({ peek: true, toasts: [] }); }}>先看看公司</Btn></Sheet>;
 }
+/** 事件缩成底部一条：时间停着，公司随便看，点它回来做决定 */
+export const EventPeek = ({ S }) => <button type="button" class="peekbar" id="event-back" onClick={() => { play('tap'); set({ peek: false }); }}><Icon n="bell" s={20} w={2.2} /><span>等你决定：{eventView(S).title}</span><Icon n="right" s={16} w={2.6} /></button>;
 
 function Pie({ keep, cut }) { const R = 40, L = 2 * Math.PI * R; return <svg viewBox="0 0 100 100" width="96" height="96" role="img" aria-label={`你持有 ${Math.round(keep * 100)}%`}><circle cx="50" cy="50" r={R} fill="none" stroke={BASE.line} stroke-width="14" />{cut > 0 && <circle cx="50" cy="50" r={R} fill="none" stroke={BRAND.main} stroke-width="14" stroke-dasharray={`${cut * L - 2} ${L}`} transform={`rotate(${-90 + keep * 360} 50 50)`} />}<circle cx="50" cy="50" r={R} fill="none" stroke={BASE.ink} stroke-width="14" stroke-dasharray={`${keep * L - (cut ? 2 : 0)} ${L}`} transform="rotate(-90 50 50)" /><text x="50" y="57" text-anchor="middle" class="pt">{Math.round(keep * 100)}%</text></svg>; }
 /** 融资：先比较，选中一个，再确认。三种走法都会进入下一阶段，差别只在钱和股份 */
@@ -55,8 +57,8 @@ export function Result({ S, onNew }) {
     <div class="row wrap"><Btn kind="main" id="again" onClick={onNew}>回到标题</Btn><Btn id="keep-going" onClick={() => { G.scene && G.scene.endBell(); set({ ipo: 0 }); }}>继续经营</Btn><Btn icon="copy" onClick={() => { navigator.clipboard?.writeText(text).then(() => setCp(true), () => setCp(false)); }}>{cp ? '已复制' : '复制成绩'}</Btn></div></Sheet>;
 }
 export function Over({ S, onNew, onBack }) {
-  const m = S.months.slice(-6), t = k => C.sum(m.map(x => x[k])), rows = [['项目和产品收入', t('project') + t('product'), 1], ['薪水', t('pay')], ['租金', t('rent')], ['福利和设备', t('perk') + t('gear')], ['招人、升级、开发', t('invest')]], mx = Math.max(1, ...rows.map(r => r[1])), back = checkpoints().filter(c => valid(c) && c.gid === S.gid && c.day < S.day - 50).reverse();
-  return <Sheet cls="over" label="公司清算"><h2>现金断了</h2><p>账户连续 45 天是负的，{S.company}只能关门。{ui.skip ? `快进到「${ui.skip.title}」的路上停在了这里。` : ''}看看最近半年钱去了哪。</p><div class="bars wide">{rows.map(r => <div key={r[0]}><span>{r[0]}</span><Meter v={r[1]} max={mx} c={r[2] ? BRAND.main : BASE.ink2} h={12} /><b>{yen(r[1])}</b></div>)}</div><div class="acts">{back.map((c, i) => { const d = dateOf(c.day); return <Btn key={c.day} kind={i ? '' : 'main'} id={`back-${i}`} onClick={() => onBack(c)}>回到第 {d.y} 年 {d.m} 月重来（那时有 {yen(c.cash)}）</Btn>; })}<Btn kind={back.length ? 'ghost' : 'main'} id="restart" onClick={onNew}>回到标题，重新创业</Btn></div></Sheet>;
+  const m = S.months.slice(-6), t = k => C.sum(m.map(x => x[k])), rows = [['项目和产品收入', t('project') + t('product'), 1], ['薪水', t('pay')], ['租金', t('rent')], ['福利和设备', t('perk') + t('gear')], ['招人、升级、开发', t('invest')]], mx = Math.max(1, ...rows.map(r => r[1])), back = checkpoints().filter(c => valid(c) && c.gid === S.gid && c.day < S.day - 5).reverse();
+  return <Sheet cls="over" label="公司清算"><h2>现金断了</h2><p>账户连续 45 天是负的，{S.company}只能关门。{ui.skip ? `快进到「${ui.skip.title}」的路上停在了这里。` : ''}看看最近半年钱去了哪。</p><div class="bars wide">{rows.map(r => <div key={r[0]}><span>{r[0]}</span><Meter v={r[1]} max={mx} c={r[2] ? BRAND.main : BASE.ink2} h={12} /><b>{yen(r[1])}</b></div>)}</div><div class="acts">{back.map((c, i) => { const d = dateOf(c.day); return <Btn key={c.day} kind={i ? '' : 'main'} id={`back-${i}`} onClick={() => onBack(c)}>回到第 {d.y} 年 {d.m} 月重来（{c.cash >= 0 ? `那时有 ${yen(c.cash)}` : `那时刚欠 ${yen(-c.cash)}，有 45 天`}）</Btn>; })}<Btn kind={back.length ? 'ghost' : 'main'} id="restart" onClick={onNew}>回到标题，重新创业</Btn></div></Sheet>;
 }
 export function Settings({ S, onTitle, onLoad }) {
   const [code, setCode] = useState(''), [msg, setMsg] = useState(''), [ask, setAsk] = useState(null);

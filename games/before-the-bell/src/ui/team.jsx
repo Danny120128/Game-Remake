@@ -84,6 +84,8 @@ function Perks({ S, at }) {
 }
 
 /* ---------- 一个人 ---------- */
+/** 刚弹出来的确认框，滚到完整看得见的地方 */
+export const inView = e => { if (e) requestAnimationFrame(() => e.scrollIntoView({ block: 'center' })); };
 /** 心情的每一项，能改的就给一条路 */
 const FIX = S => ({ [D.OFFICES[S.office].name]: ['office'], [D.GEAR.lounge.levels[S.gear.lounge].name]: ['gear', 'lounge'], [D.PERKS[S.perk].name]: ['perks', 'perk'] });
 function Person({ S, p, want }) {
@@ -102,6 +104,6 @@ function Person({ S, p, want }) {
       {!p.founder && <div><Btn icon="coin" id="do-raise" kind={fix === 'raise' ? 'main' : ''} onClick={() => act(() => C.raise(S, p.id), 'coin')}>涨到 {yen(up)} 每月</Btn><Run S={S} per={up - p.pay} /></div>}
       <div><Btn icon="study" id="do-train" kind={fix === 'train' ? 'main' : ''} disabled={p.away > 0 || S.cash < tc} onClick={() => act(() => C.train(S, p.id), 'sign')}>进修 14 天，能力 +{C.trainGain(p)}，{yen(tc)}</Btn><Run S={S} once={tc} /></div>
       <div><Btn icon="sofa" id="do-break" kind={fix === 'break' ? 'main' : ''} disabled={p.away > 0} onClick={() => act(() => C.giveBreak(S, p.id))}>放 5 天假，精力回满</Btn>{busy && !(p.away > 0) && <span class="run">「{busy.title}」会少 5 天人手</span>}</div>
-      {!p.founder && (ask ? <div class="card note"><p class="grow">解约要付一个月薪水 {yen(p.pay)}，其他人心情也会掉一点。</p><Btn onClick={() => setAsk(false)}>算了</Btn><Btn kind="danger" id="do-fire" onClick={() => { act(() => C.fire(S, p.id), 'drop'); set({ page: null, trail: [] }); if (G.scene) G.scene.focus = null; }}>确定解约</Btn></div> : <Btn kind="ghost" onClick={() => setAsk(true)}>解约</Btn>)}</div>
+      {!p.founder && (ask ? <div class="card note" id="fire-ask" ref={inView}><p class="grow">解约要付一个月薪水 {yen(p.pay)}，其他人心情也会掉一点。</p><Btn onClick={() => setAsk(false)}>算了</Btn><Btn kind="danger" id="do-fire" onClick={() => { act(() => C.fire(S, p.id), 'drop'); set({ page: null, trail: [] }); if (G.scene) G.scene.focus = null; }}>确定解约</Btn></div> : <Btn kind="ghost" onClick={() => setAsk(true)}>解约</Btn>)}</div>
   </>;
 }

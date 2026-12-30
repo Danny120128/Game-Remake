@@ -16,7 +16,7 @@ let demo = C.showcase();
 
 function onPick(p) {
   wake(); if (ui.ipo > 0) { if (p && p.type === 'bell') strike(); return; }
-  if (ui.screen !== 'game' || G.S.over || G.S.event || ui.modal || skipping()) return;
+  if (ui.screen !== 'game' || G.S.over || (G.S.event && !ui.peek) || ui.modal || skipping()) return;
   if (!p) { if (ui.staff) return; if (ui.tab) { play('tap'); close(); } return; }
   if (ui.staff) { // 派人时直接点场景里的人也能加减
     if (p.type === 'person') { const b = document.getElementById(`crew-${p.id}`); if (b) b.click(); } return;
@@ -26,12 +26,12 @@ function onPick(p) {
 let hk = ''; const onHover = (pick, x, y) => { const k = pick ? pick.type + (pick.id ?? pick.i) : ''; if (!k && !hk) return; hk = k; if (ui.screen !== 'game') return; if (pick) { ui.hover = { pick, x, y }; emit(); } else set({ hover: null }); };
 try { G.scene = new Scene(canvas, { onPick, onHover, calm: ui.calm }); G.scene.instant = true; } catch (e) { console.warn('WebGL 不可用', e); canvas.style.display = 'none'; }
 
-const copy = o => JSON.parse(JSON.stringify(o)), CLEAN = { tab: null, page: null, staff: null, modal: null, coach: 0, ipo: 0, toasts: [], skip: null, trail: [], errand: null, card: null, fly: [], hover: null };
+const copy = o => JSON.parse(JSON.stringify(o)), CLEAN = { tab: null, page: null, staff: null, modal: null, coach: 0, ipo: 0, toasts: [], skip: null, trail: [], errand: null, card: null, fly: [], hover: null, peek: false };
 /** 进入一家公司。时间先停着，等玩家按「继续」。旧版存档在这里升级，升级不了就留在标题页。 */
 function enter(raw, slot) {
   const from = raw.v, S = C.migrate(raw); if (!S) { set({ screen: 'title' }); return false; }
-  G.S = S; const sc = G.scene; if (sc) { sc.endBell(); sc.reset(); sc.resetView(); } UI.forget(); S.news.length = 0; lastNews = S.nid; ckDay = Math.floor(S.day / 90); acc = 0;
-  set({ ...CLEAN, screen: 'game', slot, speed: 0, modal: from < C.VERSION ? 'moved' : null, from, rev: ui.rev + 1 }); S.rev = ui.rev; layout(); save(); return true;
+  G.S = S; const sc = G.scene; if (sc) { sc.endBell(); sc.reset(); sc.resetView(); } UI.forget(); S.news.length = 0; lastNews = S.nid; marks(S); acc = 0;
+  set({ ...CLEAN, screen: 'game', slot, speed: 0, modal: from < C.VERSION ? 'moved' : null, from, rev: ui.rev + 1 }); S.rev = ui.rev; layout(); save(); if (S.cash > 0 && !S.over && !UI.checkpoints().some(c => valid(c) && c.gid === S.gid)) checkpoint('stage'); return true;
 }
 const api = {
   narrow,
@@ -45,7 +45,7 @@ const api = {
   take(S, here) { save(); const i = here ? ui.slot : freeSlot() ?? ui.slot; disk.del('ck' + i); return enter(copy(S), i); },
   title() { if (G.S && !G.S.over) save(); if (G.scene) { G.scene.endBell(); G.scene.reset(); G.scene.resetView(); } demo = C.showcase(); G.S = null; set({ ...CLEAN, screen: 'title' }); layout(); },
 };
-let lastNews = 0, ckDay = 0;
+let lastNews = 0, ckStage = 0, ckRed = false; const marks = S => { ckStage = S.stage; ckRed = S.redSince != null; };
 const MERGE = { cash: n => `${n} 笔款项到账`, people: n => `${n} 条团队动态`, auto: n => `自动接了 ${n} 张单`, market: n => `${n} 条行情变化` }, WHERE = { cash: 'doing', people: 'team', auto: 'doing', market: 'orders' };
 function news(S) {
   const quick = !!(ui.skip && ui.skip.fresh); // 快进里的消息都汇总在小结里，不再一条条弹
@@ -55,7 +55,7 @@ function news(S) {
     if (n.type === 'money') continue; // 玩家自己刚点的，不再重复提示
     const now = performance.now();
     if (n.fx === 'deliver' && n.amount > 0 && G.scene && !ui.calm) { const at = G.scene.boardAt(n.slot ?? 0); if (at) ui.fly.push({ id: n.id, amount: n.amount, ...at, until: now + 1300 }); }
-    if (n.fx === 'deliver' && S.stat.delivered === 1) { ui.card = { id: S.receipts[0].id, until: now + 20000 }; continue; } // 第一次交付：就地给一张小结，不打断
+    if (n.fx === 'deliver' && S.stat.delivered === 1) { ui.card = { id: S.receipts[0].id }; continue; } // 第一次交付：就地给一张小结，不打断
     const same = MERGE[n.type] && ui.toasts.find(t => t.type === n.type);
     if (same) { same.amount = (same.amount || 0) + (n.amount || 0); same.count = (same.count || 1) + 1; same.text = MERGE[n.type](same.count); same.person = null; same.tab = WHERE[n.type]; same.until = now + 3800; }
     else { ui.toasts.push({ ...n, tab: n.tab || WHERE[n.type], until: now + (n.type === 'bad' ? 6000 : 3800) }); while (ui.toasts.length > 2) ui.toasts.shift(); }
@@ -79,12 +79,12 @@ function loop(now) {
     if (R.state !== 'run') { acc = 0; play(S.over || R.why === 'red' ? 'bad' : S.event ? 'ask' : R.why === 'done' ? (R.kind === 'order' ? 'coin' : 'win') : 'tap'); UI.endSkip(); }
   } else if (!S) { for (const P of demo.projects) if (C.progress(P.needs) > 0.96) for (const r in P.needs) P.needs[r].done = P.needs[r].all * 0.06; C.tick(demo, dt * 0.5); demo.event = null; demo.over = null; demo.cash = 9e6; }
   if (S) {
-    news(S); const n = ui.toasts.length + ui.fly.length + !!ui.card; ui.toasts = ui.toasts.filter(t => t.until > now); if (ui.fly.length) ui.fly = ui.fly.filter(f => f.until > now); if (ui.card && ui.card.until < now) ui.card = null; if (n !== ui.toasts.length + ui.fly.length + !!ui.card) emit();
-    const ck = Math.floor(S.day / 90); if (ck > ckDay && !S.over && S.cash > 0) { ckDay = ck; checkpoint(); }
+    news(S); const n = ui.toasts.length + ui.fly.length; ui.toasts = ui.toasts.filter(t => t.until > now); if (ui.fly.length) ui.fly = ui.fly.filter(f => f.until > now); if (n !== ui.toasts.length + ui.fly.length) emit();
+    const red = S.redSince != null; if (!S.over && !ui.ipo && (S.stage !== ckStage || (red && !ckRed))) checkpoint(S.stage !== ckStage ? 'stage' : 'red'); if (!ui.ipo) marks(S); // 进入新阶段、账户变负时各留一个存档点
     if (run && now - saveT > 5000) { saveT = now; save(); }
   }
   const k = [ui.screen, !!ui.tab, !!ui.staff, ui.ipo > 0, skipping()].join(); if (k !== sig) { sig = k; layout(); }
-  if (G.scene) { G.scene.selected = new Set(ui.staff ? ui.staff.ids : []); G.scene.demo = !S; G.scene.frame(S || demo, dt, run || fast || !S); }
+  if (G.scene) { G.scene.selected = new Set(ui.staff ? ui.staff.ids : []); G.scene.demo = !S; G.scene.frame(S || demo, dt, run || fast || !S, !!S && !ui.ipo && UI.clock() === 'off'); }
   if ((run || fast) && now - paint > (fast ? 90 : 220)) { paint = now; emit(); }
 }
 addEventListener('resize', () => { G.scene && G.scene.resize(); layout(); emit(); });
@@ -92,10 +92,10 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) { if 
 addEventListener('pointerdown', wake, { passive: true });
 addEventListener('click', e => { const a = document.activeElement; if (e.detail > 0 && a && a.tagName === 'BUTTON') a.blur(); }); // 鼠标点过的按钮不留焦点，空格才始终是暂停
 addEventListener('keydown', e => {
-  if (/INPUT|TEXTAREA/.test(e.target.tagName) || ui.screen !== 'game' || G.S.event || G.S.over) return;
+  if (/INPUT|TEXTAREA/.test(e.target.tagName) || ui.screen !== 'game' || (G.S.event && !ui.peek) || G.S.over) return;
   if (skipping()) { if (e.key === 'Escape' || e.code === 'Space') { e.preventDefault(); UI.stopSkip(); } return; }
-  if (e.key === 'Escape') { if (ui.modal) set({ modal: null }); else if (ui.staff && ui.tab) { UI.keepDraft(); set({ staff: null }); } else if (ui.trail.length) UI.back(); else if (ui.tab || ui.staff) close(); }
-  else if (ui.modal || ui.ipo) return;
+  if (e.key === 'Escape') { if (ui.modal) set({ modal: null }); else if (ui.staff && ui.tab) { UI.keepDraft(); set({ staff: null }); } else if (ui.trail.length) UI.back(); else if (ui.tab === 'team' && ui.page && ui.page.person) { play('tap'); if (G.scene) G.scene.focus = null; set({ page: null }); } else if (ui.tab || ui.staff) close(); }
+  else if (ui.modal || ui.ipo || G.S.event) return;
   else if (e.code === 'Space' && e.target.tagName !== 'BUTTON') { e.preventDefault(); play('tap'); flipSpeed(); }
   else if (/^[1-3]$/.test(e.key)) { play('tap'); setSpeed(+e.key); }
 });

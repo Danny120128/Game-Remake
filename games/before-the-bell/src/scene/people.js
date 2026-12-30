@@ -97,7 +97,8 @@ export class Agent {
   walkTo(path, face, act) { this.path = path; this.goalFace = face; this.goalAct = act; }
   update(dt, t, speed) {
     const r = this.root;
-    if (this.path.length) {
+    if (this.path.length && !speed) this.act = this.goalAct === 'sell' ? 'sell' : 'stand'; // 暂停：站在原地
+    else if (this.path.length) {
       const n = this.path[0], dx = n.x - r.position.x, dz = n.z - r.position.z, d = Math.hypot(dx, dz), v = speed * dt;
       this.act = this.goalAct === 'sell' ? 'callwalk' : 'walk'; if (d > 0.01) this.face = Math.atan2(dx, dz); this.stride += v / 0.205;
       if (d <= v) { r.position.x = n.x; r.position.z = n.z; this.path.shift(); if (!this.path.length) { this.act = this.goalAct; this.face = this.goalFace; if (this.onArrive) { const f = this.onArrive; this.onArrive = null; f(); } } }
@@ -122,10 +123,10 @@ export class Cat {
     for (const x of [-1, 1]) { k.cone(0.035, 0.075, c, x * 0.055, 0.165, 0.205, { seg: 5, rz: x * -0.12 }); k.ball(0.013, BRAND.main, x * 0.038, 0.118, 0.3, { seg: 6 }); } for (let i = 0; i < 5; i++) { const a = v => [Math.sin(v * 0.6) * 0.03, 0.02 + v * 0.055 + v * v * 0.004, -0.18 - Math.sin(v / 5 * 2.2) * 0.13]; k.rod(a(i), a(i + 1), 0.022 - i * 0.002, i > 3 ? w : c, { seg: 6 }); } k.ring(0.075, 0.012, BRAND.main, 0, 0.045, 0.17, { rx: 0.9, seg: 12 });
     this.body = k.mesh(true, false); r.add(this.body); this.legs = [0, 1].map(i => { for (const [x, z] of i ? [[-0.055, 0.13], [0.055, -0.13]] : [[0.055, 0.13], [-0.055, -0.13]]) { k.cyl(0.026, 0.022, 0.14, c, x, -0.14, z, { seg: 7 }); k.ball(0.028, w, x, -0.135, z + 0.01, { sy: 0.7, seg: 7 }); } const m = k.mesh(true, false); m.position.y = 0.155; r.add(m); return m; }); this.path = []; this.wait = 0; this.mode = 'sit'; this.lie = 0; this.sit = 0;
   }
-  update(dt, t, grid, L) {
-    const r = this.root; if (this.path.length) { const n = this.path[0], dx = n.x - r.position.x, dz = n.z - r.position.z, d = Math.hypot(dx, dz), v = 0.75 * dt, f = Math.atan2(dx, dz); let e = f - r.rotation.y; e = Math.atan2(Math.sin(e), Math.cos(e)); r.rotation.y += e * Math.min(1, dt * 7); if (d <= v) this.path.shift(); else { r.position.x += dx / d * v; r.position.z += dz / d * v; } if (!this.path.length) { this.wait = 6 + Math.random() * 14; this.mode = Math.random() < 0.5 ? 'lie' : 'sit'; } }
+  update(dt, t, grid, L, still = false) {
+    const r = this.root; if (still) { /* 暂停：不走动 */ } else if (this.path.length) { const n = this.path[0], dx = n.x - r.position.x, dz = n.z - r.position.z, d = Math.hypot(dx, dz), v = 0.75 * dt, f = Math.atan2(dx, dz); let e = f - r.rotation.y; e = Math.atan2(Math.sin(e), Math.cos(e)); r.rotation.y += e * Math.min(1, dt * 7); if (d <= v) this.path.shift(); else { r.position.x += dx / d * v; r.position.z += dz / d * v; } if (!this.path.length) { this.wait = 6 + Math.random() * 14; this.mode = Math.random() < 0.5 ? 'lie' : 'sit'; } }
     else if ((this.wait -= dt) <= 0) { const q = Math.random(), to = q < 0.4 ? [L.lounge.x - 0.6, L.lounge.z + 0.5] : [(Math.random() - 0.5) * L.W * 0.8, (Math.random() - 0.3) * L.D * 0.7], p = grid.free(...to); this.path = grid.path(r.position.x, r.position.z, p.x, p.z); }
-    const go = this.path.length > 0; this.lie = lerp(this.lie, !go && this.mode === 'lie' ? 1 : 0, Math.min(1, dt * 5)); this.sit = lerp(this.sit, !go && this.mode === 'sit' ? 1 : 0, Math.min(1, dt * 5)); const s = go ? Math.sin(t * 13) * 0.55 : 0;
+    const go = this.path.length > 0 && !still; this.lie = lerp(this.lie, !go && this.mode === 'lie' ? 1 : 0, Math.min(1, dt * 5)); this.sit = lerp(this.sit, !go && this.mode === 'sit' ? 1 : 0, Math.min(1, dt * 5)); const s = go ? Math.sin(t * 13) * 0.55 : 0;
     this.legs[0].rotation.x = s; this.legs[1].rotation.x = -s; this.body.position.y = 0.2 - this.lie * 0.115 + this.sit * 0.02 + (go ? Math.abs(Math.cos(t * 13)) * 0.012 : 0); this.body.rotation.x = -this.sit * 0.42; this.body.scale.y = 1 + Math.sin(t * 2.2) * 0.02 * this.lie; for (const l of this.legs) l.scale.y = 1 - this.lie * 0.7;
   }
   dispose() { this.body.geometry.dispose(); this.legs.forEach(l => l.geometry.dispose()); }

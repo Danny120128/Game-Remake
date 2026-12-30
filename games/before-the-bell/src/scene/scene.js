@@ -82,7 +82,7 @@ export class Scene {
     this.grid = new Grid(L, this.off.block); this.fit = null; this.spots = [[L.door.x + 1.5, L.door.z - 0.5], [0.2, L.hd - 0.7], [-0.6, -L.hd + 1.7], [L.hw - 1.0, 0.2]].map(q => this.grid.free(...q));
     drop(this.boards); this.boards = L.boards.slice(0, C.parallel(S)).map(makeBoard); drop(this.pods); this.pods = L.products.map(makePod); for (const x of [...this.boards, ...this.pods]) s.add(x.g);
     const q = this.sun.shadow.camera, R = Math.hypot(L.hw, L.hd) + 1.2; q.left = q.bottom = -R; q.right = q.top = R; q.updateProjectionMatrix(); this.lamp.position.set(-0.4, WALL[lv] + 0.5, 0.6); this.lamp.distance = Math.hypot(L.hw, L.hd) * 1.75;
-    const moved = !first && this.lastOffice !== lv; for (const a of this.agents.values()) { a.seat = null; a.want = ''; a.path = []; if (moved) { a.root.position.set(L.out.x, 0, L.out.z); this.queue(a, Math.min(0.55, 7 / this.agents.size)); } }
+    const moved = !first && this.lastOffice !== lv; for (const a of this.agents.values()) { a.seat = null; a.want = ''; a.path = []; if (moved && this.still) a.jump = true; else if (moved) { a.root.position.set(L.out.x, 0, L.out.z); this.queue(a, Math.min(0.55, 7 / this.agents.size)); } }
     if (this.cat) { const p = this.grid.free(L.lounge.x - 0.6, L.lounge.z + 0.5); this.cat.root.position.set(p.x, 0, p.z); this.cat.path = []; } this.lastOffice = lv; if (first) this.snap = true;
   }
   /** 进门排队：一个一个来，不在门口叠成一团 */
@@ -116,7 +116,9 @@ export class Scene {
   endBell() { if (this.mode !== 'bell') return; this.mode = ''; this.s.remove(this.bell.group); free(this.bell.group); this.bell = null; if (this.city) this.city.position.x = 0; for (const a of this.agents.values()) { a.cheer = 0; a.want = ''; a.root.position.set(this.L.door.x + 0.8, 0, this.L.door.z); } this.yaw = YAW; this.snap = true; this.tg = null; this.party = 0; this.key = ''; if (this.cat) this.cat.root.visible = true; }
 
   /* ---------- 每帧 ---------- */
-  frame(S, dt, running) {
+  /** still：玩家按了暂停。人和猫停在原地做小动作，不走路；街上照常 */
+  frame(S, dt, running, still = false) {
+    this.still = still;
     this.t += dt; const t = this.t, bell = this.mode === 'bell';
     if (this.city) { const show = !this.demo || this.w < 900; this.city.userData.road.visible = show; this.cars.forEach(c => c.visible = show); this.drones[0].visible = show; }
     if (S) {
@@ -125,7 +127,7 @@ export class Scene {
       this.light(dt, bell, S.projects.some(p => p.sprint && p.team.length));
     }
     let n = 0; const o = this.o; for (const a of this.agents.values()) {
-      if (!a.root.visible) continue; const c = a.cheer > 0 && !a.path.length; if (a.cheer > 0) a.cheer -= dt; if (c) { const keep = a.act; a.act = SEATED.has(keep) ? 'cheerSit' : 'cheer'; a.update(dt, t, WALK); a.act = keep; } else a.update(dt, t, WALK);
+      if (!a.root.visible) continue; const c = a.cheer > 0 && !a.path.length; if (a.cheer > 0) a.cheer -= dt; if (c) { const keep = a.act; a.act = SEATED.has(keep) ? 'cheerSit' : 'cheer'; a.update(dt, t, WALK); a.act = keep; } else a.update(dt, t, still ? 0 : WALK);
       if (n < 40) { o.position.set(a.root.position.x, 0.03, a.root.position.z); o.rotation.set(-Math.PI / 2, 0, 0); o.scale.setScalar(1); o.updateMatrix(); this.blob.setMatrixAt(n++, o.matrix); }
     } this.blob.count = n; this.blob.instanceMatrix.needsUpdate = true;
     if (bell) { this.bellV -= this.bellA * 26 * dt; this.bellV *= Math.pow(0.42, dt); this.bellA += this.bellV * dt; this.bell.swing.rotation.z = this.bellA; if (this.party > 0) { this.party -= dt; if (Math.random() < dt * 5) this.fx.confetti(BX + (Math.random() - 0.5) * 6, (Math.random() - 0.5) * 4, 24, 3.5, 4); } }
@@ -144,23 +146,25 @@ export class Scene {
     if (ms > 24 && this.ratio > 1) { this.ratio = Math.max(1, this.ratio - 0.35); this.r.setPixelRatio(this.ratio); this.resize(); } else if (ms > 30 && sh.mapSize.x > 1024) { sh.mapSize.set(1024, 1024); if (sh.map) { sh.map.dispose(); sh.map = null; } }
   }
   people(S, dt) {
+    if (this.still && this.door) this.door += dt;
     const L = this.L, G = this.grid, ids = new Set(S.staff.map(p => p.id));
     for (const [id, a] of this.agents) if (!ids.has(id)) { // 离职：自己走出门
+      if (this.still) { this.s.remove(a.root); a.dispose(); this.agents.delete(id); continue; }
       if (!a.leaving) { a.leaving = true; a.bub.visible = false; a.walkTo(G.path(a.root.position.x, a.root.position.z, L.out.x, L.out.z), 0, 'stand'); a.onArrive = () => { a.gone = true; }; }
       if (a.gone || !a.path.length) { this.s.remove(a.root); a.dispose(); this.agents.delete(id); }
     }
     let ri = 0, pi = 0, ci = 0; const taken = new Set([...this.agents.values()].map(a => a.seat).filter(x => x != null)), live = L.products.filter((_, i) => S.products[i]);
     for (const p of S.staff) {
       let a = this.agents.get(p.id);
-      if (!a) { a = new Agent(p); a.root.position.set(L.out.x, 0, L.out.z); this.agents.set(p.id, a); this.s.add(a.root); a.bub = new T.Sprite(this.mats.rest); a.bub.scale.set(0.5, 0.5625, 1); a.bub.visible = false; a.bub.renderOrder = 6; this.s.add(a.bub); const d = a.dispose.bind(a); a.dispose = () => { this.s.remove(a.bub); d(); }; if (this.instant) a.jump = true; else this.queue(a); }
+      if (!a) { a = new Agent(p); a.root.position.set(L.out.x, 0, L.out.z); this.agents.set(p.id, a); this.s.add(a.root); a.bub = new T.Sprite(this.mats.rest); a.bub.scale.set(0.5, 0.5625, 1); a.bub.visible = false; a.bub.renderOrder = 6; this.s.add(a.bub); const d = a.dispose.bind(a); a.dispose = () => { this.s.remove(a.bub); d(); }; if (this.instant || this.still) a.jump = true; else this.queue(a); }
       if (a.seat == null) { for (let i = 0; i < L.seats.length; i++) if (!taken.has(i)) { a.seat = i; taken.add(i); break; } if (a.seat == null) a.seat = 0; }
-      if (a.wait) { if (a.wait > this.t) continue; a.wait = 0; a.want = ''; }
+      if (a.wait) { if (this.still) { a.wait += dt; continue; } if (a.wait > this.t) continue; a.wait = 0; a.want = ''; }
       const st = C.doing(S, p), duty = st === 'duty' ? C.dutyOf(S, p) : '', seat = L.seats[a.seat]; let want = st + duty + a.seat, to = seat, face = seat.dir, act = st;
       if (duty) { act = { lab: 'think', brand: 'type', train: 'read' }[duty] || 'type'; if (duty === 'care' && live.length) { const i = ci++, q = live[i % live.length], up = i >= live.length; to = { x: q.x + (up ? 0.35 : 0.98), z: q.z + (up ? 0.92 : 0.15) }; face = Math.atan2(q.x - to.x, q.z - to.z); act = 'care'; want += i; } }
       if (st === 'rest') { const i = ri++ % L.rest.length; to = L.rest[i]; face = to.face; want += i; }
       else if (st === 'away') { to = L.out; act = 'stand'; }
       else if (st === 'party') { const n = pi++, q = n * 2.4 + 0.5, d = 0.75 + Math.sqrt(n) * 0.6; to = G.free(clamp(L.lounge.x - 0.4 + Math.cos(q) * d, -L.hw + 0.6, L.hw - 0.5), clamp(L.lounge.z + Math.sin(q) * d, -L.hd + 1.6, L.hd - 0.5)); face = Math.atan2(L.lounge.x - to.x, L.lounge.z - to.z); }
-      else if (st === 'sell') { a.pace = (a.pace || 0) - dt; if (a.pace <= 0 || a.sIdx == null) { a.pace = 7 + Math.random() * 7; a.sIdx = ((a.sIdx ?? p.id) + 1 + Math.floor(Math.random() * 2)) % 4; } const q = this.spots[a.sIdx]; to = G.free(q.x + (p.id % 3 - 1) * 0.6, q.z); want = 'sell' + a.sIdx; face = Math.PI * 0.25 + (p.id % 3 - 1) * 0.6; }
+      else if (st === 'sell') { a.pace = (a.pace || 0) - (this.still ? 0 : dt); if (a.pace <= 0 || a.sIdx == null) { a.pace = 7 + Math.random() * 7; a.sIdx = ((a.sIdx ?? p.id) + 1 + Math.floor(Math.random() * 2)) % 4; } const q = this.spots[a.sIdx]; to = G.free(q.x + (p.id % 3 - 1) * 0.6, q.z); want = 'sell' + a.sIdx; face = Math.PI * 0.25 + (p.id % 3 - 1) * 0.6; }
       if (want !== a.want || a.jump) {
         a.want = want; a.root.visible = a.on = true; const hide = () => { a.root.visible = a.on = false; };
         if (a.jump) { a.jump = false; a.root.position.set(to.x, 0, to.z); a.path = []; a.act = act; a.face = face; a.root.rotation.y = face; if (st === 'away') hide(); }
@@ -171,7 +175,7 @@ export class Scene {
     this.instant = false;
     let n = 0; const o = this.o; for (const id of new Set([...this.selected, this.focus])) { const a = this.agents.get(id); if (!a || !a.on) continue; o.position.set(a.root.position.x, 0.045, a.root.position.z); o.rotation.set(-Math.PI / 2, 0, 0); o.scale.setScalar(1.05 + Math.sin(this.t * 5) * 0.05); o.updateMatrix(); this.rings.setMatrixAt(n++, o.matrix); } this.rings.count = n; this.rings.instanceMatrix.needsUpdate = true;
   }
-  kitty(S, dt) { const has = !!(S.flags && S.flags.cat); if (has && !this.cat) { const c = this.cat = new Cat(), p = this.grid.free(this.L.lounge.x - 0.6, this.L.lounge.z + 0.5); c.root.position.set(p.x, 0, p.z); this.s.add(c.root); } else if (!has && this.cat) { this.s.remove(this.cat.root); this.cat.dispose(); this.cat = null; } if (this.cat) this.cat.update(dt, this.t, this.grid, this.L); }
+  kitty(S, dt) { const has = !!(S.flags && S.flags.cat); if (has && !this.cat) { const c = this.cat = new Cat(), p = this.grid.free(this.L.lounge.x - 0.6, this.L.lounge.z + 0.5); c.root.position.set(p.x, 0, p.z); this.s.add(c.root); } else if (!has && this.cat) { this.s.remove(this.cat.root); this.cat.dispose(); this.cat = null; } if (this.cat) this.cat.update(dt, this.t, this.grid, this.L, this.still); }
   screens(S) {
     const m = this.off.screens, on = {}, c = this.o.c1 ||= new T.Color(); for (const p of S.staff) { const a = this.agents.get(p.id); if (a && !a.path.length && (a.act === 'work' || a.act === 'type' || a.act === 'think')) on[a.seat] = ROLE[p.role].main; }
     for (let i = 0; i < m.count; i++) { const r = on[Math.floor(i / this.off.perSeat)]; c.set(r || M.screen); if (r) c.lerp(this.o.c2 ||= new T.Color('#FFFFFF'), 0.34 + 0.05 * Math.sin(this.t * 3 + i * 2.3)); m.setColorAt(i, c); } m.instanceColor.needsUpdate = true;

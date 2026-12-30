@@ -9,7 +9,7 @@ import { Products } from './products.jsx';
 import { Office } from './office.jsx';
 import { Company } from './company.jsx';
 import { Staffing } from './staffing.jsx';
-import { EventBox, Fund, Gate, IpoAsk, Bell, Result, Over, Settings, Moved, Guide, Title } from './modals.jsx';
+import { EventBox, EventPeek, Fund, Gate, IpoAsk, Bell, Result, Over, Settings, Moved, Guide, Title } from './modals.jsx';
 import { CoachHome } from './coach.jsx';
 import { BRAND, SEM } from '../design.js';
 import { play } from '../../../../shared/sound.js';
@@ -60,6 +60,7 @@ function FirstCard({ S }) {
   return <section class="skipcard" id="first-card" role="status"><header><span class="ok"><Icon n="check" s={18} w={3} /></span><h3 class="grow">「{r.title}」交付了</h3><button type="button" class="x sm" aria-label="收起" onClick={shut}><Icon n="close" s={16} /></button></header><ReceiptBody r={r} S={S} /><p class="cap">在「项目 · 在做」里随时能翻看。</p></section>;
 }
 function Stack({ S }) {
+  if (S.event && ui.peek) return <div class="stack peek"><EventPeek S={S} /></div>;
   const open = ui.tab || ui.staff, R = ui.skip, now = clock();
   if (R && R.state === 'run') return <div class="stack"><SkipBar S={S} /></div>;
   if (ui.staff || (open && narrow())) return null;
@@ -97,9 +98,9 @@ export function App({ api }) {
   if (!S) return null;
   if (ui.ipo > 0) return <>{ui.ipo < 5 ? <Bell S={S} /> : <Result S={S} onNew={api.title} />}</>;
   const M = { fund: Fund, gate: Gate, ipo: IpoAsk, moved: Moved, guide: Guide }[ui.modal], open = ui.tab || ui.staff;
-  return <div class={`game ${open ? 'open' : ''} ${ui.staff ? 'staffmode' : ''} ${skipping() ? 'skipping' : ''}`}>
+  return <div class={`game ${open ? 'open' : ''} ${ui.staff ? 'staffmode' : ''} ${skipping() ? 'skipping' : ''} ${S.event && ui.peek ? 'peeking' : ''}`}>
     <Hud S={S} /><Toasts /><Fly /><Stack S={S} /><Panel S={S} /><Dock S={S} /><Hover S={S} />
     {!G.scene && <p class="nogl">这台设备开不了 3D 画面，用菜单照样能玩。</p>}
-    {S.over ? <Over S={S} onNew={api.title} onBack={api.back} /> : S.event ? <EventBox S={S} key={S.event.id + S.day} /> : ui.modal === 'settings' ? <Settings S={S} onTitle={api.title} onLoad={api.take} /> : M ? <M S={S} /> : ui.coach === 1 && !open ? <CoachHome /> : null}
+    {S.over ? <Over S={S} onNew={api.title} onBack={api.back} /> : S.event && !ui.peek ? <EventBox S={S} key={S.event.id + S.day} /> : ui.modal === 'settings' ? <Settings S={S} onTitle={api.title} onLoad={api.take} /> : M ? <M S={S} /> : ui.coach === 1 && !open ? <CoachHome /> : null}
   </div>;
 }

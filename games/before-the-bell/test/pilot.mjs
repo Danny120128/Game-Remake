@@ -43,7 +43,7 @@ function chase(S) {
   if (has('patent') && !C.filingWait(S) && S.cash > C.filingCost(S) + fixed * 2) return C.filePatent(S);
   if (has('users') || has('share')) for (const p of S.products) { const a = C.adPlan(S, p); if (!C.adOn(S, p) && a.gain > a.cost && S.cash > a.cost + fixed * 3) return C.startAd(S, p.id); }
   if (has('senior') && rich(4)) { const p = S.staff.filter(p => D.levelOf(p.skill) < 4 && !p.away && !C.projectOf(S, p.id)).sort((a, b) => b.skill - a.skill)[0]; if (p) return C.train(S, p.id); }
-  if (rich(6)) for (const k of D.GEAR_KEYS) { const L = D.GEAR[k].levels[S.gear[k] + 1]; if (L && S.cash > L.up * 2.5 + fixed * 3) return C.upgradeGear(S, k); }
+  if (rich(6)) for (const k of D.GEAR_KEYS) { const L = !C.gearLock(S, k) && D.GEAR[k].levels[S.gear[k] + 1]; if (L && S.cash > L.up * 2.5 + fixed * 3) return C.upgradeGear(S, k); }
   if (has('mood')) return S.perk < 3 ? C.setPerk(S, S.perk + 1) : C.party(S);
   return false;
 }
