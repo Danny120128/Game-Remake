@@ -88,13 +88,14 @@ export function frozen(key, list) {
 const thaw = () => { for (const k in orderMemo) delete orderMemo[k]; if (G.S) C.sweep(G.S); };
 
 /* ---------- 去哪里 ---------- */
+let calls = 0; // 同一页已经开着时，再点一次警告也要滚回清算卡
 const VIEW = {
   orders: () => ({ tab: 'orders', page: null }), doing: x => ({ tab: 'orders', page: { doing: true, at: x } }),
   team: () => ({ tab: 'team', page: null }), hire: x => ({ tab: 'team', page: { hire: true, role: x || null } }), perks: x => ({ tab: 'team', page: { perks: true, at: x } }), senior: () => ({ tab: 'team', page: { senior: true } }),
   person: (x, want) => ({ tab: 'team', page: { person: x, want } }),
   products: () => ({ tab: 'products', page: null }), live: () => ({ tab: 'products', page: { live: true } }), lab: () => ({ tab: 'products', page: { lab: true } }), patent: () => ({ tab: 'products', page: { lab: true, patent: true } }),
   office: () => ({ tab: 'office', page: null }), gear: x => x === 'perk' || x === 'party' ? VIEW.perks(x) : { tab: 'office', page: { gear: x } },
-  company: () => ({ tab: 'company', page: null }), money: () => ({ tab: 'company', page: { open: 'money' } }), profit: () => ({ tab: 'company', page: { open: 'profit' } }), rev: () => ({ tab: 'company', page: { open: 'rev' } }), log: () => ({ tab: 'company', page: { open: 'log' } }),
+  company: () => ({ tab: 'company', page: null }), crisis: () => ({ tab: 'company', page: { open: 'crisis', n: ++calls } }), money: () => ({ tab: 'company', page: { open: 'money' } }), profit: () => ({ tab: 'company', page: { open: 'profit' } }), rev: () => ({ tab: 'company', page: { open: 'rev' } }), log: () => ({ tab: 'company', page: { open: 'log' } }),
 };
 /** 所有「去做」按钮、提示、消息都走这里 */
 export function go(where, extra, want) {
@@ -112,14 +113,14 @@ export function close() { keepDraft(); if (ui.coach === 2) wrapCoach(); if (G.sc
 /* ---------- 派人 ---------- */
 /** 改过但还没签的安排先记着，换个页面、收起再打开都还在 */
 const drafts = new Map(), keyOf = st => st.kind === 'product' ? `p${st.job.track}${st.job.product || ''}` : st.kind + st.id;
-export function keepDraft() { const st = ui.staff; if (st && st.touched) drafts.set(keyOf(st), { ids: st.ids, sprint: st.sprint }); }
+export function keepDraft() { const st = ui.staff; if (st && st.touched) drafts.set(keyOf(st), { ids: st.ids, sprint: st.sprint, rec: !!st.rec }); }
 export const dropDraft = st => drafts.delete(keyOf(st));
 export const forget = () => { drafts.clear(); thaw(); };
 const freeIds = (ids, own = []) => ids.filter(i => { const p = C.person(G.S, i), q = p && C.projectOf(G.S, i); return p && !(p.away > 0) && (!q || own.includes(q.id)); });
 /** 人手不够时不预选，免得默认签下一个迟到方案 */
 function openStaff(st, r) {
   const d = drafts.get(keyOf(st)), ids = d ? freeIds(d.ids, st.kind === 'project' ? [st.id] : []) : null;
-  set({ staff: { sprint: false, short: r ? !r.ok : false, ids: r && r.ok ? r.ids : [], ...st, ...(d ? { ids, sprint: d.sprint, touched: true, kept: true } : {}) } });
+  set({ staff: { sprint: false, short: r ? !r.ok : false, ids: r && r.ok ? r.ids : [], ...st, ...(d ? { ids, sprint: d.sprint, touched: true, rec: d.rec, kept: true } : {}) } });
 }
 export function openOrder(id) { const S = G.S, o = S.orders.find(x => x.id === id); if (!o || o.gone || skipping()) return; play('tap'); openStaff({ kind: 'order', id }, C.recommend(S, o)); }
 export function openTeam(pid) { const P = G.S.projects.find(x => x.id === pid); if (!P || skipping()) return; play('tap'); openStaff({ kind: 'project', id: pid, ids: P.team.slice(), sprint: P.sprint }); }
@@ -127,8 +128,8 @@ export function openProduct(track, product = null) { if (skipping()) return; con
 
 /** 带着一张单去招人：记住是哪张、已经选了谁，招完能回来 */
 export function hireFor(st, role) {
-  const S = G.S, o = st.kind === 'order' ? S.orders.find(x => x.id === st.id) : st.job;
-  ui.errand = { kind: st.kind, id: st.id, track: o.track, product: o.product || null, title: o.title, role, ids: st.ids || [], sprint: !!st.sprint, knew: S.staff.map(p => p.id) };
+  const S = G.S, o = st.kind === 'order' ? S.orders.find(x => x.id === st.id) : st.job, d = drafts.get(keyOf(st)), hand = st.touched && !st.rec ? st : !st.ids && d && !d.rec ? d : null; // hand：玩家自己点过头像选人
+  ui.errand = { kind: st.kind, id: st.id, track: o.track, product: o.product || null, title: o.title, role, picked: hand && hand.ids.length ? hand.ids : null, sprint: !!(st.sprint || (d && d.sprint)), knew: S.staff.map(p => p.id) };
   go('hire', role);
 }
 /** 这趟差事还算不算数 */
@@ -136,8 +137,8 @@ export const errandAlive = () => { const e = ui.errand; if (!e) return false; if
 export function backToErrand() {
   const e = ui.errand, S = G.S; if (!e) return; if (!errandAlive()) { play('bad'); set({ errand: null, ...VIEW.orders() }); return; }
   const job = e.kind === 'order' ? S.orders.find(x => x.id === e.id) : C.productJob(S, e.track, e.product ? S.products.find(p => p.id === e.product) : null);
-  const was = freeIds(e.ids), fresh = S.staff.filter(p => !e.knew.includes(p.id) && job.needs[p.role] && !C.projectOf(S, p.id) && !was.includes(p.id)), ids = [...was, ...fresh.map(p => p.id)];
-  play('tap'); set({ errand: null, trail: [], ...(e.kind === 'order' ? VIEW.orders() : VIEW.lab()), staff: { kind: e.kind, ...(e.kind === 'order' ? { id: e.id } : { job }), ids, sprint: e.sprint, short: !C.recommend(S, job).ok, touched: true, came: fresh.map(p => p.name), from: C.forecast(S, job, was, e.sprint).days } });
+  const r = C.comeBack(S, job, { picked: e.picked, knew: e.knew, sprint: e.sprint });
+  play('tap'); set({ errand: null, trail: [], ...(e.kind === 'order' ? VIEW.orders() : VIEW.lab()), staff: { kind: e.kind, ...(e.kind === 'order' ? { id: e.id } : { job }), ids: r.ids, sprint: r.mine && e.sprint, short: !C.recommend(S, job).ok, touched: true, rec: !r.mine, came: r } });
 }
 
 /* ---------- 引导 ---------- */

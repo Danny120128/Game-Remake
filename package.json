@@ -5,6 +5,7 @@
   "scripts": {
     "build": "node build.mjs",
     "test:logic": "node games/before-the-bell/test/logic.mjs",
+    "test:advice": "node games/before-the-bell/test/advice.mjs",
     "test:sim": "node games/before-the-bell/test/bots.mjs",
     "test:ui": "node games/before-the-bell/test/play.mjs"
   },

@@ -4,13 +4,16 @@
 import * as C from './core.js';
 
 export const STEP = 0.1, LIMIT = 400; // 每步几天；一次最多跑多少天，防止永远做不完
-/** 能不能快进；不能的话按钮上写什么 */
+export const WARN = 3; // 离清算不到几天就先停下来
+/** 能不能快进；不能的话按钮上写什么。会先被清算的（cash），除非玩家已经看过警告、说了继续 */
 export function check(S, P) {
   if (!P || S.over) return { ok: false, label: '' };
   if (!P.team.length) return { ok: false, label: '先派人' };
-  if (!Number.isFinite(C.forecast(S, P, P.team, P.sprint).days)) return { ok: false, label: '先加人' };
+  const { days } = C.forecast(S, P, P.team, P.sprint); if (!Number.isFinite(days)) return { ok: false, label: '先加人' };
+  if (!told(S) && C.doomIn(S, days) < days) return { ok: false, cash: true, label: '先处理现金' };
   return { ok: true, label: '快进到完成' };
 }
+const told = S => S.redSince != null && S.redOk === S.redSince;
 export function begin(S, pid) {
   const P = S.projects.find(p => p.id === pid); if (!check(S, P).ok || S.event) return null;
   return { gid: S.gid, pid, title: P.title, kind: P.kind, day0: S.day, cash0: S.cash, day: S.day, cash: S.cash, neg: S.cash < 0, last: S.receipts[0] ? S.receipts[0].id : 0, nid: S.nid, done: [], signed: 0, state: 'run', why: '' };
@@ -26,7 +29,7 @@ function one(S, run) {
   if (!P) return stop(run, 'end', run.done.some(r => r.id === run.pid) ? 'done' : 'gone');
   if (S.event) return stop(run, 'held', 'event');
   if (S.cash < 0 && !run.neg) { run.neg = true; return stop(run, 'held', 'red'); }
-  if (S.cash >= 0) run.neg = false;
+  if (S.cash >= 0) run.neg = false; else if (!told(S) && S.redSince != null && C.redLeft(S) <= WARN) return stop(run, 'held', 'doom');
   if (!P.team.length) return stop(run, 'held', 'empty');
   if (S.day - run.day0 > LIMIT) return stop(run, 'held', 'long');
   return false;
@@ -42,7 +45,8 @@ export function go(S, run, n = 6, budget = 0) {
 export function resume(S, run) {
   if (!run || run.state !== 'held' || run.gid !== S.gid || S.event || S.over) return false;
   const P = S.projects.find(p => p.id === run.pid); if (!P) { stop(run, 'end', C.receiptOf(S, run.pid) ? 'done' : 'gone'); return false; }
-  if (!check(S, P).ok) { run.why = 'empty'; return false; }
+  const c = check(S, P); if (!c.ok && !c.cash) { run.why = 'empty'; return false; }
+  if (run.why === 'doom') S.redOk = S.redSince; // 看过警告还要继续：这一次变负就不再拦
   run.day0 = run.why === 'long' ? S.day : run.day0; run.neg = S.cash < 0; run.state = 'run'; run.why = ''; return true;
 }
 export function halt(run) { if (run.state === 'run') stop(run, 'held', 'hand'); }

@@ -209,8 +209,8 @@ export function qualityOf(S, tier, team, sprint) {
 }
 export const payMul = q => 0.8 + 0.4 * q / 100;
 
-/** 预测：这几个人做这件事要多久。slow 是「没有对口的人、拖在最后」的岗位。 */
-export function forecastTeam(S, job, people, sprint = false) {
+/** 预测：这几个人做这件事要多久。slow 是「没有对口的人、拖在最后」的岗位。给了 after，就把做完时每个人的精力记进去。 */
+export function forecastTeam(S, job, people, sprint = false, after = null) {
   const team = people.map(p => ({ ...p }));
   if (!team.length) return { days: Infinity, q: 0, crowd: 1, slow: null };
   const needs = {}; for (const r in job.needs) needs[r] = { ...job.needs[r] };
@@ -221,6 +221,7 @@ export function forecastTeam(S, job, people, sprint = false) {
     for (const p of team) { if (p.away > 0) p.away -= dt; else tireStep(p, true, sprint, rec, dt); }
     d += dt;
   }
+  if (after) after.push(...team);
   let slow = null; for (const r in job.needs) { const n = job.needs[r]; if (n.done < n.all && !people.some(p => p.role === r) && (!slow || n.all - n.done > job.needs[slow].all - job.needs[slow].done)) slow = r; }
   return { days: d >= 240 ? Infinity : d, q: qualityOf(S, job.tier, people, sprint), crowd: crowd(job.tier, team.length), slow };
 }
@@ -250,16 +251,67 @@ export function recommend(S, job, { pool = null, limit = null } = {}) {
   const r = assemble(S, job, pool || freeStaff(S), limit || (job.days ? job.days * 0.85 : 40));
   return { ...r, ok: job.days ? r.days <= job.days : r.days <= 90 };
 }
-/** 现在的人做不完时，说清楚差在哪：等谁空出来，还是少哪种人。now 是不招人要几天，days 是多一个同水平的人要几天。 */
+/** 手上的项目按交付先后排：第几天（in）、哪个项目（title）、空出哪些人；休假进修的人按回来那天算（back）。
+    精力和心情跟着日子往前推，和真的走到那天差不多。 */
+export function freeUp(S) {
+  const rec = D.GEAR.lounge.levels[S.gear.lounge].v, out = [];
+  for (const P of S.projects) { const people = P.team.map(i => person(S, i)).filter(Boolean), after = [], f = people.length ? forecastTeam(S, P, people, P.sprint, after) : null; if (f && Number.isFinite(f.days)) out.push({ in: f.days, title: P.title, slot: 1, people: after }); }
+  for (const p of S.staff) if (p.away > 0 && !projectOf(S, p.id)) out.push({ in: p.away, back: p.name, slot: 0, people: [{ ...p, away: 0, rest: false, energy: p.awayWhy === 'study' ? Math.min(100, p.energy + rec * 0.6 * p.away) : 95, skill: p.awayWhy === 'study' ? Math.min(96, p.skill + p.gain) : p.skill }] });
+  return out.sort((a, b) => a.in - b.in);
+}
+/** 一个人再过 d 天（其中最后 idle 天没活干）会是什么状态。刚交付完的人（done）心情会好一阵 */
+function later(S, p, d, idle, done) {
+  const q = { ...p }, rec = D.GEAR.lounge.levels[S.gear.lounge].v; for (let t = 0; t < idle; t += 0.5) tireStep(q, false, false, rec, 0.5);
+  const goal = moodGoal(S, person(S, p.id) || p), t = done ? d - idle : d, near = (g, n) => { q.mood += (g - q.mood) * (1 - Math.pow(0.95, n)); }; near(goal, t); if (done) near(goal + 5, idle); return q;
+}
+/** 招来一个这样的人：人选里有这个岗位就按真人算，没有就按团队的平均水平估 */
+function newcomer(S, r) {
+  const c = openCands(S).filter(c => c.role === r).sort((a, b) => b.skill - a.skill)[0], lv = S.staff.length > 1 ? sum(S.staff.map(p => p.skill)) / S.staff.length : 30;
+  return c ? { ...c, mood: 68, energy: 92, real: true } : { id: 'new', role: r, skill: lv, mood: 68, energy: 92, founder: false };
+}
+/** 粗算一下：就算人人满负荷、不歇不挤，这些人也做不完，就不用细算了 */
+function hopeless(S, job, pool, due) {
+  const out = pool.map(p => [p, outputOf(S, p) * due * 1.08]); let need = 0;
+  for (const r in job.needs) { const w = job.needs[r].all - job.needs[r].done; need += w; if (sum(out.map(([p, v]) => p.role === r ? v : v * helpRate(p))) < w) return true; }
+  return sum(out.map(x => x[1])) < need;
+}
+/** 空着的人做不完时，说清楚差在哪。
+    free 空着几个人；why：none 没人空着 / few 空着的人不够 / all 全公司一起也做不完。
+    kind：wait 等得到，days 天后 titles 交付、空出 n 个人就能接；gone 等不到，left 天后就撤单；hire 等人空出来也没用。
+    hire：多招一个哪种人最管用，几天做得完（who 是人选里的真人，wait 表示还得等手上的人都空出来）；big 表示招一个也不够。 */
 export function whyNot(S, job) {
-  const all = S.staff.filter(p => !(p.away > 0)), due = job.days || 90, now = assemble(S, job, all, due * 0.85);
-  if (freeStaff(S).length < all.length && now.days <= due) {
-    const p = S.projects.filter(p => p.team.length).map(p => ({ p, d: forecast(S, p, p.team, p.sprint).days })).sort((a, b) => a.d - b.d)[0];
-    if (p) return { kind: 'wait', title: p.p.title, days: p.d };
+  const due = job.days || 90, left = job.ttl ? job.ttl - (S.day - job.born) : Infinity, limit = due * 0.85, free = freeStaff(S), all = S.staff.filter(p => !(p.away > 0)), best = assemble(S, job, all, limit), now = assemble(S, job, free, limit);
+  const out = { free: free.length, why: best.days > due ? 'all' : free.length ? 'few' : 'none', now: best.days, here: now.days, due, left }, more = [];
+  if (all.length < S.staff.length && best.days > due && assemble(S, job, S.staff.map(p => p.away > 0 ? { ...p, away: 0 } : p), limit).days <= due) out.why = free.length ? 'few' : 'none'; // 等休假进修的人回来也算
+  // 从今天起一站一站往后看：每有项目交付、有人回来，就用那天空着的人重算一次。只差一点的，再等几天看歇够了行不行
+  let slot = parallel(S) - S.projects.length, can = null; const stops = out.why === 'all' && slot > 0 ? [] : [{ in: 0, slot: 0, people: [] }, ...freeUp(S)];
+  for (let i = 0; i < stops.length && !can; i++) {
+    const x = stops[i], next = stops[i + 1] ? stops[i + 1].in : Infinity; if (i) more.push(x); slot += x.slot; if (slot <= 0) continue; // 没有项目位，人空出来也接不了
+    let near = null; // 只差半天的那天。预测本身有半天出入，正好卡在线上时取中间，免得多报好几天
+    for (const d of [0, 2, 4, 6, 8, 10, 12]) {
+      const t = x.in + d; if (t >= next) break; if (!t) { if (!(now.days <= due * 2)) break; continue; }
+      const pool = [...free.map(p => later(S, p, t, t)), ...more.flatMap(m => m.people.map(p => later(S, p, t, t - m.in, m.slot)))]; if (hopeless(S, job, pool, due)) break;
+      const f = assemble(S, job, pool, limit).days;
+      near ??= f <= due + 0.5 ? t : null;
+      if (f <= due) { const at = near != null ? Math.max(near, t - 2) : t; can = { ...x, in: at, idle: at > x.in }; break; } if (!(f <= due * 2)) break;
+    }
   }
-  const lv = S.staff.length > 1 ? sum(S.staff.map(p => p.skill)) / S.staff.length : 30; let best = null;
-  for (const r in job.needs) { const f = forecastTeam(S, job, [...all.filter(p => job.needs[p.role] || p.founder), { role: r, skill: lv, mood: 68, energy: 92, founder: false }]); if (!best || f.days < best.days - 0.2) best = { role: r, days: f.days }; }
-  return { kind: 'hire', role: best.role, now: now.days, days: best.days, due, none: !all.some(p => p.role === best.role), big: !(best.days <= due * 1.6) || best.days > now.days * 0.92 };
+  if (can && can.in + 0.5 <= left && Math.ceil(can.in) < Math.ceil(left)) return { ...out, kind: 'wait', days: can.in, titles: more.filter(x => x.slot).map(x => x.title), back: can.back || null, rest: !more.length, n: more.reduce((n, x) => n + x.people.length, 0) };
+  const pick = (pool, base, wait) => { // 先在现有的最好阵容上各加一个人试，挑出最管用的岗位，再按推荐阵容的算法算准
+    let top = null; for (const r in job.needs) { const c = newcomer(S, r), d = forecastTeam(S, job, [...base.ids.map(i => person(S, i)), c]).days; if (!top || d < top.d - 0.2) top = { r, c, d }; }
+    return { role: top.r, days: Math.min(top.d, assemble(S, job, [...pool, top.c], limit).days), who: top.c.real ? top.c.name : null, wait };
+  };
+  let hire = pick(free, now, false); if (!(hire.days <= due) && out.why === 'all' && free.length < all.length) { const x = pick(all, best, true); if (x.days < hire.days - 0.2) hire = x; }
+  const was = hire.wait ? best.days : now.days;
+  return { ...out, kind: can || out.why !== 'all' ? 'gone' : 'hire', ...hire, days: hire.days, at: can ? can.in : Infinity, none: !S.staff.some(p => p.role === hire.role), big: !(hire.days <= due * 1.6) || hire.days > was * 0.92 };
+}
+/** 招完人回到原来那件事，默认派谁。没手动选过人就用推荐阵容；手动选过就保留，再加上新来的人。
+    was 是没有新人时要几天；better 是「推荐阵容能按期、手上这样不行」时的另一条路。 */
+export function comeBack(S, job, { picked = null, knew = [], sprint = false } = {}) {
+  const pool = freeStaff(S), can = new Set(pool.map(p => p.id)), fresh = S.staff.filter(p => !knew.includes(p.id)), isNew = new Set(fresh.map(p => p.id)), rec = recommend(S, job, { pool: pool.slice() }), keep = picked ? picked.filter(i => can.has(i)) : [], due = job.days || Infinity;
+  const mine = keep.length > 0, ids = mine ? [...keep, ...fresh.filter(p => can.has(p.id) && job.needs[p.role] && !keep.includes(p.id)).map(p => p.id)] : rec.ids, days = mine ? forecast(S, job, ids, sprint).days : rec.days;
+  const old = ids.filter(i => !isNew.has(i)), was = !fresh.length ? days : mine ? forecast(S, job, old, sprint).days : recommend(S, job, { pool: pool.filter(p => !isNew.has(p.id)) }).days;
+  return { ids, days, was, mine, came: fresh.map(p => p.name), used: fresh.filter(p => ids.includes(p.id)).map(p => p.name), better: mine && days > due && rec.days <= due ? { ids: rec.ids, days: rec.days } : null };
 }
 /** 每张单只算一次：局面没变就用上次的结果，卡片、提示条、机器人看到的是同一个结论。 */
 let fitKey = '', fitMap = new Map();
@@ -267,6 +319,12 @@ export function fitOf(S, o) {
   const k = [S.gid, S.rev, Math.floor(S.day), S.gear.pc, S.gear.lounge, S.gear.meet, freeStaff(S).map(p => p.id + (p.rest ? 'r' : '')).join()].join('|');
   if (k !== fitKey) { fitKey = k; fitMap = new Map(); }
   if (!fitMap.has(o.id)) fitMap.set(o.id, recommend(S, o)); return fitMap.get(o.id);
+}
+let whyKey = '', whyMap = new Map();
+export function whyOf(S, o) {
+  const k = [S.gid, S.rev, Math.floor(S.day), Object.values(S.gear).join(''), freeStaff(S).length, S.staff.length, openCands(S).map(c => c.id).join(), S.projects.map(p => p.id + (p.sprint ? 's' : '') + p.team.join('.')).join()].join('|');
+  if (k !== whyKey) { whyKey = k; whyMap = new Map(); }
+  if (!whyMap.has(o.id)) whyMap.set(o.id, whyNot(S, o)); return whyMap.get(o.id);
 }
 
 /* ---------- 订单 ---------- */
@@ -338,6 +396,13 @@ export function dropProject(S, pid) {
 }
 const lateStep = P => P.term === 'rush' ? 0.04 : 0.02;
 export function lateMul(S, p, at = S.day) { return p.due ? 1 - clamp(Math.floor(at - p.due) * lateStep(p), 0, 0.5) : 1; }
+/** 清算那天是第几天；账户没变负就是 null */
+export const RED = 45;
+export const redLeft = S => S.cash < 0 && S.redSince != null ? Math.max(0, RED - (S.day - S.redSince)) : null;
+/** 把一张单最后拿多少拆开：标价、品质加减、迟交扣款。三项加起来就是总数。late 按整天算 */
+export function payParts(S, P, q, at) {
+  const good = Math.round(P.pay * payMul(q) / 100) * 100, total = payTotal(S, P, q, at); return { price: P.pay, quality: good - P.pay, late: good - total, total };
+}
 /** 这张单做完总共能拿多少 */
 export const payTotal = (S, P, q, at) => Math.round(P.pay * payMul(q) * lateMul(S, P, at) / 100) * 100;
 
@@ -658,7 +723,7 @@ function daily(S) {
   // 现金红线
   if (S.cash < 0) {
     if (S.redSince == null) { S.redSince = S.day; note(S, 'bad', '账户见底了，45 天内转正，否则清算', { tab: 'company' }); }
-    if (S.day - S.redSince >= 45) { S.over = { why: 'cash', day: S.day }; return; }
+    if (S.day - S.redSince >= RED) { S.over = { why: 'cash', day: S.day }; return; }
   } else S.redSince = null;
 
   // 目标进度：有进展就记下来；45 天没进展，门槛放宽到又看得见进展为止
@@ -719,6 +784,16 @@ export function outlook(S, span = 90) {
   for (const x of drops) { c += daily * (x.day - d); pts.push([x.day, c]); c += x.amount; pts.push([x.day, c]); d = x.day; }
   pts.push([span, c + daily * (span - d)]);
   return { pts, drops, low: Math.min(...pts.map(p => p[1])) };
+}
+/** 照现在推算，再过几天会被清算；不会就是 Infinity。只看 span 天以内。 */
+export function doomIn(S, span) {
+  const left = redLeft(S), { pts } = outlook(S, Math.max(1, span)); let since = left == null ? null : left - RED;
+  for (let i = 1; i < pts.length; i++) {
+    const [t0, c0] = pts[i - 1], [t1, c1] = pts[i], cross = c0 !== c1 ? t0 + (t1 - t0) * c0 / (c0 - c1) : t1;
+    if (c0 >= 0 && c1 < 0) since ??= cross; else if (c0 < 0 && c1 >= 0) { if (since != null && since + RED < cross) return since + RED; since = null; }
+    if (since != null && c1 < 0 && since + RED < t1) return since + RED;
+  }
+  return Infinity;
 }
 /** 标题页背后的样板公司 */
 export function showcase() {

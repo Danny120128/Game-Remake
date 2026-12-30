@@ -21,7 +21,7 @@ export const Term = ({ t }) => t ? <span class="tag" title={D.TERMS[t].what}>{D.
 /** 快进到这个项目完成。没人做、推不动时，按钮直接说要先做什么 */
 export function SkipBtn({ S, P, kind = 'main' }) {
   const c = K.check(S, P); if (!P) return null;
-  return <Btn kind={c.ok ? kind : ''} icon={c.ok ? 'fast' : 'team'} id={`skip-${P.id}`} onClick={() => c.ok ? startSkip(P.id) : openTeam(P.id)}>{c.label}</Btn>;
+  return <Btn kind={c.ok ? kind : c.cash ? 'danger' : ''} icon={c.ok ? 'fast' : c.cash ? 'coin' : 'team'} id={`skip-${P.id}`} onClick={() => c.ok ? startSkip(P.id) : c.cash ? go('crisis') : openTeam(P.id)}>{c.label}</Btn>;
 }
 function Race({ P, days, S }) { // 一条赛道：起点、现在、预计完成、期限
   const total = Math.max(P.days, S.day - P.start + (Number.isFinite(days) ? days : P.days)) * 1.04, now = S.day - P.start, end = now + days, late = Number.isFinite(days) && end > P.days + 0.4;
@@ -55,23 +55,29 @@ export function ReceiptBody({ r, S }) {
 const Receipts = ({ S }) => S.receipts.length > 0 && <Sec title="最近做完的" id="receipts">{S.receipts.slice(0, 6).map(r => <details class="card receipt" key={r.id}><summary><Track t={r.track} s={30} /><span class="grow"><b>{r.title}</b><small>{dayText(r.day)}</small></span><strong>{r.kind === 'order' ? yen(r.total) : r.kind === 'product' ? '上线' : `第 ${r.ver} 版`}</strong><Icon n="right" s={16} /></summary><ReceiptBody r={r} S={S} /></details>)}</Sec>;
 
 /* ---------- 接单 ---------- */
-const waitText = (S, title, d) => { const n = C.freeStaff(S).filter(p => !p.rest).length; return `${n ? `空着的 ${n} 个人赶不上期限` : '人都在忙'}。「${title}」约 ${d} 天后交付，那时人手就够了。`; };
-/** 做不完时把账算给玩家看：现在要几天、期限几天、多一个人会怎样 */
-export function Why({ S, job, w, st }) {
-  if (w.kind === 'wait') return <div class="why"><Icon n="clock" s={18} /><p class="grow">{waitText(S, w.title, Math.max(1, Math.ceil(w.days)))}</p></div>;
-  const r = D.ROLES[w.role].name, now = Number.isFinite(w.now) ? `全员上也要 ${Math.ceil(w.now)} 天` : '现在的人做不完', due = job.days ? `，期限 ${job.days} 天` : '';
-  if (w.big) return <div class="why"><Icon n="team" s={18} /><p class="grow">这件事对现在的团队太大：{now}{due}。</p></div>;
-  return <div class="why"><Icon n="team" s={18} /><p class="grow">{w.none ? `团队里没有${r}，` : ''}{now}{due}。多一个水平相当的{r}，约 {Math.ceil(w.days)} 天。</p><Btn id={`find-${w.role}`} onClick={() => hireFor(st || { kind: 'order', id: job.id }, w.role)}>看看{r}人选</Btn></div>;
+const dayN = d => Math.max(1, Math.ceil(d)), names = a => a.length > 2 ? `「${a[0]}」等 ${a.length} 个项目` : a.map(t => `「${t}」`).join('和') + (a.length > 1 ? '都' : '');
+/** 为什么现在接不了：没人空着、空着的人不够、全公司都做不完，三种说法 */
+const lackText = w => { const d = v => Number.isFinite(v) ? `要 ${Math.ceil(v)} 天` : '做不完'; return w.why === 'none' ? '没人空着' : w.why === 'few' ? `空着的 ${w.free} 个人${Number.isFinite(w.here) ? `${d(w.here)}，会迟到` : '做不完'}` : `全公司一起上也${d(w.now)}`; };
+/** 等得到的单：哪天、等什么、空出几个人 */
+const waitText = (w, what) => { const n = dayN(w.days); return w.rest ? `约 ${n} 天后，空着的人歇够了，就能接${what}` : !w.titles.length ? `约 ${n} 天后，${w.back}回来，就能接${what}` : w.idle ? `${names(w.titles)}交付，空出的 ${w.n} 个人再歇几天，约 ${n} 天后就能接${what}` : `约 ${n} 天后，${names(w.titles)}交付，空出 ${w.n} 个人，就能接${what}`; };
+/** 接不了的单，下一步怎么办：等得到就写等到哪天，等不到就直说；招一个人管用的，给一条去招人的路 */
+export function Why({ S, job, w, st, lead = false }) {
+  if (w.kind === 'wait') return <div class="why"><Icon n="clock" s={18} /><p class="grow">{lead && `${lackText(w)}。`}{waitText(w, st && st.kind === 'product' ? '着做' : '这张')}。</p></div>;
+  const r = D.ROLES[w.role].name, due = job.days ? `，期限 ${job.days} 天` : '', busy = w.free < S.staff.length, over = Math.ceil(w.days) - w.due;
+  const wait = w.kind === 'gone' ? `等不到，这张 ${dayN(w.left)} 天后就撤了。` : busy ? '等人空出来也做不完。' : '', head = `${lead ? `${lackText(w)}${due}。` : ''}${wait}`;
+  if (w.big) return <div class="why"><Icon n="team" s={18} /><p class="grow">{head}{w.kind === 'gone' ? '' : '这件事对现在的团队太大。'}</p></div>;
+  return <div class="why"><Icon n="team" s={18} /><p class="grow">{head}{w.none ? `团队里没有${r}，` : ''}{w.wait ? '等手上的项目都交付，再' : ''}{w.who ? `${w.wait ? '' : '要是'}招来人选里的${w.who}` : `多一个水平相当的${r}`}，约 {Math.ceil(w.days)} 天{over > 0 ? `，还是晚 ${over} 天` : ''}。</p><Btn id={`find-${w.role}`} onClick={() => hireFor(st || { kind: 'order', id: job.id }, w.role)}>看看{r}人选</Btn></div>;
 }
 function OrderCard({ o, S }) {
-  const full = S.projects.length >= C.parallel(S), k = [o.id, ui.rev, Math.floor(S.day)], r = useMemo(() => C.fitOf(S, o), k), w = useMemo(() => !o.gone && !r.ok && !full ? C.whyNot(S, o) : null, k);
+  const full = S.projects.length >= C.parallel(S), k = [o.id, ui.rev, Math.floor(S.day)], r = useMemo(() => C.fitOf(S, o), k), w = useMemo(() => !o.gone && (!r.ok || full) ? C.whyOf(S, o) : null, k);
   const left = Math.max(1, Math.ceil(o.ttl - (S.day - o.born))), P = o.gone === 'signed' && S.projects.find(p => p.id === o.id);
   if (o.gone) return <div class="card order off" id={`order-${o.id}`}><div class="row"><Track t={o.track} /><div class="grow"><h4>{o.title}</h4><p>{P ? `定金 ${yen(P.paid)} 已到账` : `${o.client}，${D.TIERS[o.tier].name}`}</p></div><span class={`stamp ${o.gone}`}><Icon n={o.gone === 'signed' ? 'check' : 'close'} s={16} w={2.8} />{o.gone === 'signed' ? '已签约' : '已撤单'}</span></div>{P && <div class="row next2"><Btn id={`carry-${o.id}`} icon="play" onClick={carryOn}>回办公室继续</Btn><SkipBtn S={S} P={P} kind="" /></div>}</div>;
+  const can = `${r.ids.length} 人，约 ${Math.ceil(r.days)} 天${full ? '' : '做完'}`, fit = r.ok ? full ? `${can}，项目位满了` : can : `${lackText(w)}${full ? '，项目位也满了' : ''}`;
   return <article class="card order"><button type="button" class="cover" id={`order-${o.id}`} onClick={() => openOrder(o.id)}>
     <div class="row"><Track t={o.track} /><div class="grow"><h4>{o.title} <Term t={o.term} />{o.bonus && <span class="tag">溢价</span>}</h4><p>{o.client}，{D.TIERS[o.tier].name}</p></div><strong class="pay">{yen(o.pay)}<small>{o.days} 天内交</small></strong></div>
     <Needs needs={o.needs} h={18} text />
-    <div class="row"><span class={`fit ${full ? 'wait' : r.ok ? 'ok' : 'hard'}`}><Icon n={full ? 'lock' : r.ok ? 'check' : 'alert'} s={16} w={2.6} />{full ? '项目位满了' : r.ok ? `${r.ids.length} 人，约 ${Math.ceil(r.days)} 天做完` : !r.ids.length ? '没有空闲的人' : Number.isFinite(r.days) ? `空着的人要 ${Math.ceil(r.days)} 天，会迟到` : '现在的人做不完'}</span><span class={`ttl ${left <= 5 ? 'bad' : ''}`}>{left} 天后撤单</span></div>
-  </button>{w && w.kind !== 'wait' && <Why S={S} job={o} w={w} />}</article>;
+    <div class="row"><span class={`fit ${r.ok ? full ? 'wait' : 'ok' : 'hard'}`}><Icon n={r.ok ? full ? 'lock' : 'check' : 'alert'} s={16} w={2.6} />{fit}</span><span class={`ttl ${left <= 5 ? 'bad' : ''}`}>{left} 天后撤单</span></div>
+  </button>{w && (r.ok ? <p class="cap slot">{w.kind === 'wait' ? `约 ${dayN(w.days)} 天后，${names(w.titles)}交付，就有空位。` : '等不到空位，撤单之前没有项目会交付。'}</p> : <Why S={S} job={o} w={w} />)}</article>;
 }
 /** 自动接单：开关、最近接了什么、现在为什么跳过别的 */
 function Auto({ S }) {
@@ -82,8 +88,8 @@ function Auto({ S }) {
 }
 export function Orders({ S, page }) {
   const doing = page && page.doing, live = C.openOrders(S), cap = C.parallel(S), t = C.maxTier(S), next = D.TIERS[t + 1], free = C.freeStaff(S).filter(p => !p.rest).length;
-  const soon = useMemo(() => S.projects.filter(p => p.team.length).map(p => ({ t: p.title, d: Math.max(1, Math.ceil(C.forecast(S, p, p.team, p.sprint).days)) })).sort((a, b) => a.d - b.d)[0], [ui.rev, Math.floor(S.day)]);
-  const wait = soon && S.projects.length < cap && live.length > 0 && !live.some(o => C.fitOf(S, o).ok) && live.some(o => C.whyNot(S, o).kind === 'wait'); // 一张都接不了又只差人手时，在最上面说一次
+  // 一张都接不了、又真的有等得到的，在最上面说一次最早的是哪张
+  const wait = useMemo(() => { if (S.projects.length >= cap || !live.length || live.some(o => C.fitOf(S, o).ok)) return null; const a = live.map(o => ({ o, w: C.whyOf(S, o) })).filter(x => x.w.kind === 'wait').sort((a, b) => a.w.days - b.w.days); return a.length ? { ...a[0], n: a.length } : null; }, [ui.rev, Math.floor(S.day), live.length]);
   // 打开时能接的在前、撤掉的在最后；开着的时候位置不变，防止点错
   const list = frozen('orders', [...S.orders.filter(o => o.gone !== 'late'), ...S.orders.filter(o => o.gone === 'late')]);
   return <>
@@ -98,7 +104,7 @@ export function Orders({ S, page }) {
     </> : <>
       {ui.coach === 1 && <CoachList />}
       {S.stage >= 2 && <Auto S={S} />}
-      {wait && <div class="card note"><Icon n="clock" /><p class="grow">{waitText(S, soon.t, soon.d)}</p></div>}
+      {wait && <div class="card note" id="wait-sum"><Icon n="clock" /><p class="grow">现在一张都接不了。{waitText(wait.w, `「${wait.o.title}」`)}{wait.n > 1 ? `，等得到的 ${wait.n} 张里它最早` : ''}。{S.auto && '自动接单开着，人可能先派去做别的单。'}</p></div>}
       {list.map(o => <OrderCard key={o.id} o={o} S={S} />)}{!live.length && <p class="empty">订单都接完了，几天内会有新的。有空的市场同事越多，来得越快。</p>}
       <article class="card" id="rep-card"><div class="row"><div class="grow"><h4>口碑 {Math.floor(S.rep)}</h4><p>{next ? `到 ${next.rep} 就能接${next.name}` : '所有等级的单都能接了'}</p></div></div>{next && <Meter v={S.rep - D.TIERS[t].rep} max={next.rep - D.TIERS[t].rep} h={10} />}
         <Help q="口碑怎么涨"><p>准时交付就涨，单越大、品质越高涨得越多：现在一张{D.TIERS[t].name}大约 +{Math.round(C.repGain(S, { tier: t }, 65))}。晚交会掉。没派到项目上的人可以「写案例」，也会慢慢涨。</p></Help></article>

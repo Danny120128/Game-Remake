@@ -23,8 +23,8 @@ const scarce = S => D.ROLE_KEYS.slice().sort((a, b) => S.staff.filter(p => p.rol
 export function follow(S) {
   const n = A.nextStep(S); if (!n) return false; const crew = P => [...C.freeStaff(S), ...P.team.map(i => C.person(S, i))].filter(p => !(p.away > 0));
   const ok = ({ fund: () => C.advance(S, 0), gate: () => C.passGate(S, 0), ipo: () => C.goPublic(S), team: () => C.raiseAll(S), company: () => false, orders: () => !saving(S) && signBest(S), lab: () => newProduct(S),
-    money: () => (S.stage < 3 && C.stageReady(S) ? C.advance(S, 0) : S.projects.length < C.parallel(S) && signBest(S)),
-    order: () => { const o = S.orders.find(o => o.id === n.order), w = C.whyNot(S, o); return w.kind === 'hire' && hireOne(S, w.role); },
+    crisis: () => (S.stage < 3 && C.stageReady(S) ? C.advance(S, 0) : S.projects.length < C.parallel(S) && signBest(S)),
+    order: () => { const o = S.orders.find(o => o.id === n.order), w = C.whyOf(S, o); return w.kind === 'hire' && hireOne(S, w.role); },
     products: () => { const p = S.products.find(p => p.fresh < 0.62 && !S.projects.some(x => x.product === p.id)); if (!p) return false; const j = C.productJob(S, p.track, p); return !!C.startProduct(S, j, C.recommend(S, j).ids); },
     gear: () => C.upgradeGear(S, n.gear),
     project: () => { const P = S.projects.find(p => p.id === n.project), ids = C.recommend(S, P, { pool: crew(P), limit: P.due ? Math.max(1, (P.due - S.day) * 0.85) : null }).ids, was = P.team.join(); C.setTeam(S, P.id, ids); if (P.due && S.day + C.forecast(S, P, P.team, false).days > P.due) P.sprint = true; return P.team.join() !== was || P.sprint; },

@@ -1,5 +1,5 @@
 // 公司面板：先看这一阶段要什么、公司现在怎么样；账目、曲线、动态点开才看
-import { useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import * as C from '../sim/core.js';
 import * as D from '../sim/data.js';
 import { ui, set, act, go, jump, checkpoints, valid, A } from './store.js';
@@ -30,15 +30,16 @@ export function Goals({ S }) {
     </Sec>;
 }
 /** 账户是负的：把倒计时、缺口、期限前能进的钱摆在一起，不承诺接一单就能救回来 */
-function Crisis({ S, out }) {
-  const r = A.rescue(S), m = C.monthly(S);
-  if (!r) return <Sec id="crisis" title="现金快见底了"><div class="card alarm"><p>照现在的项目和开支推算，约 <b>{Math.max(1, Math.ceil((out.pts.find(p => p[1] < 0) || [0])[0]))} 天后</b>账户变成负的。变负后有 45 天时间转正。</p></div><Ways S={S} m={m} /></Sec>;
+function Crisis({ S, out, want }) {
+  const r = A.rescue(S), m = C.monthly(S), top = useRef(null);
+  useEffect(() => { if (want && top.current) top.current.scrollIntoView({ block: 'start' }); }, [want]); // 从清算警告点进来，直接停在这张卡
+  if (!r) return <div ref={top}><Sec id="crisis" title="现金快见底了"><div class="card alarm"><p>照现在的项目和开支推算，约 <b>{Math.max(1, Math.ceil((out.pts.find(p => p[1] < 0) || [0])[0]))} 天后</b>账户变成负的。变负后有 45 天时间转正。</p></div><Ways S={S} m={m} /></Sec></div>;
   const old = checkpoints().filter(c => valid(c) && c.gid === S.gid && c.cash > 0 && c.day < S.day - 5).length;
-  return <Sec id="crisis" title={`${r.days} 天后清算`} right="账户要在那之前转正"><div class="card alarm"><table class="book"><tbody>
+  return <div ref={top}><Sec id="crisis" title={`${r.days} 天后清算`} right="账户要在那之前转正"><div class="card alarm"><table class="book"><tbody>
     <tr><td>现在欠</td><td /><td>−{yen(r.owe)}</td></tr><tr><td>到期限前，工资租金还要付</td><td /><td>−{yen(r.burn)}</td></tr>
     <tr><td>期限前会到账</td><td>{r.due ? '在做项目的尾款、欠款' : '在做的项目都赶不上'}</td><td>+{yen(r.due)}</td></tr>
     <tr><td>现在接单能收的定金</td><td>{r.n ? `最多同时接 ${r.n} 张` : '没有人手或没有单'}</td><td>+{yen(r.deposit)}</td></tr>{r.fund > 0 && <tr><td>融资条件已经齐了</td><td>最多能拿</td><td>+{yen(r.fund)}</td></tr>}</tbody></table>
-    <p class="lead">{r.short <= 0 ? '凑得上，但要现在就动手。' : <>就算都收齐，还差约 <b>{yen(r.short)}</b>。{Number.isFinite(r.fast) ? `最快的一张单也要 ${Math.ceil(r.fast)} 天才能收尾款${r.fast > r.left ? '，赶不上' : ''}。` : ''}光靠接单，多半救不回来。</>}</p>{r.short > 0 && <p class="cap">{old ? '清算后可以回到之前的存档点重来，公司名和人都在。' : '清算后可以重新开一家，这家的经历还能翻看。'}</p>}</div><Ways S={S} m={m} r={r} /></Sec>;
+    <p class="lead">{r.short <= 0 ? '凑得上，但要现在就动手。' : <>就算都收齐，还差约 <b>{yen(r.short)}</b>。{Number.isFinite(r.fast) ? `最快的一张单也要 ${Math.ceil(r.fast)} 天才能收尾款${r.fast > r.left ? '，赶不上' : ''}。` : ''}光靠接单，多半救不回来。</>}</p>{r.short > 0 && <p class="cap">{old ? '清算后可以回到之前的存档点重来，公司名和人都在。' : '清算后可以重新开一家，这家的经历还能翻看。'}</p>}</div><Ways S={S} m={m} r={r} /></Sec></div>;
 }
 function Ways({ S, m, r }) {
   return <div class="acts tight">{r && r.fund > 0 && <Btn icon="flag" onClick={() => go('fund')}>去见投资人</Btn>}{C.openOrders(S).length > 0 && <Btn icon="orders" onClick={() => go('orders')}>看订单，签约先收三成定金</Btn>}{S.perk > 0 && <Btn icon="gift" onClick={() => act(() => C.setPerk(S, S.perk - 1), 'drop')}>福利降到「{D.PERKS[S.perk - 1].name}」，每月省 {yen((D.PERKS[S.perk].cost - D.PERKS[S.perk - 1].cost) * S.staff.length)}</Btn>}{m.pay > 0 && <Btn icon="team" onClick={() => go('team')}>薪水每月 {yen(m.pay)}，看看团队</Btn>}</div>;
@@ -61,7 +62,7 @@ export function Company({ S, page }) {
   const [more, setMore] = useState(false), p90 = C.rev90(S) - C.cost90(S), mName = cur === S.cur ? '本月' : '上月';
   const flow = (name, rows, tot, c) => <><div class="row flowh"><span class="grow">{name}</span><b>{yen(tot)}</b></div><div class="bars">{rows.filter(r => cur[r[0]] > 0).map(r => <div key={r[0]}><span>{r[1]}</span><Meter v={cur[r[0]]} max={mx} c={c} h={10} /><b>{wan(cur[r[0]])}</b></div>)}</div></>;
   return <>
-    {(S.cash < 0 || out.pts.some(p => p[1] < 0 && p[0] <= 45)) && <Crisis S={S} out={out} />}
+    {A.danger(S) && <Crisis S={S} out={out} want={open === 'crisis' && page.n} />}
     <Goals S={S} />
     <Sec title="公司现在怎么样"><div class="kpis"><button type="button" id="kpi-money" onClick={() => go('money')}><small>现金还能撑</small><b class={run < 3 ? 'bad' : ''}>{Number.isFinite(run) ? months(run) : '不用愁'}</b></button><button type="button" id="kpi-month" onClick={() => set({ page: { open: 'month' } })}><small>{mName}现金进出</small><b>{signed(inc - exp)}</b></button><button type="button" id="kpi-rev" onClick={() => go('rev')}><small>近 90 天营收</small><b>{yen(C.rev90(S))}</b></button><button type="button" id="kpi-profit" onClick={() => go('profit')}><small>近 90 天赚的钱</small><b class={p90 < 0 ? 'bad' : ''}>{yen(p90)}</b></button></div></Sec>
     <Fold id="f-money" title="现金还能撑多久" right="走势和算法" open={open === 'money'}><CashChart S={S} out={out} /><p class={`cap ${out.low < 0 ? 'bad' : ''}`}>{out.low < 0 ? '照现在的项目推算，90 天内账户会见底。' : out.drops.length ? '虚线是推算，圆点是预计交付、尾款到账的日子。' : '手上没有待收的尾款，虚线只剩固定开支。'}</p>
