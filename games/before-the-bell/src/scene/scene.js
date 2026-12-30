@@ -38,10 +38,11 @@ export class Scene {
   get base() { return this.mode === 'bell' ? BELL_YAW : YAW; }
   look(yaw = this.yaw) { return new T.Vector3(Math.sin(yaw) * Math.cos(this.pitch), Math.sin(this.pitch), Math.cos(yaw) * Math.cos(this.pitch)); }
   computeFit() {
-    const { t, r, b, l } = this.inset, fw = Math.max(120, this.w - l - r), fh = Math.max(120, this.h - t - b), L = this.L, bell = this.mode === 'bell', c = bell ? [4.4, 4.1] : [L.hw + 0.3, L.hd + 0.3], top = bell ? 4.3 : WALL[L.level] + 0.1;
+    const { t, r, b, l } = this.inset, sg = this.mode !== 'bell' && this.L.level === 3 ? this.off && this.off.sign : null, fw = Math.max(120, this.w - l - r), fh = Math.max(120, this.h - t - b), L = this.L, bell = this.mode === 'bell', c = bell ? [4.4, 4.1] : [L.hw + 0.3, L.hd + 0.3], top = bell ? 4.3 : WALL[L.level] + 0.1;
     const yaw = this.base, dir = this.look(yaw), right = new T.Vector3(Math.cos(yaw), 0, -Math.sin(yaw)), up = new T.Vector3().crossVectors(dir, right);
     let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; const p = new T.Vector3();
     for (const x of [-c[0], c[0]]) for (const z of [-c[1], c[1]]) for (const y of [-0.5, top]) { if (y > 1 && z > 0 && (bell || x > 0)) continue; p.set(x, y, z); const u = p.dot(right), v = p.dot(up); x0 = Math.min(x0, u); x1 = Math.max(x1, u); y0 = Math.min(y0, v); y1 = Math.max(y1, v); }
+    if (sg) for (const x of [sg.x - sg.w / 2, sg.x + sg.w / 2]) { p.set(x, sg.top, sg.z); const u = p.dot(right), v = p.dot(up); x0 = Math.min(x0, u); x1 = Math.max(x1, u); y1 = Math.max(y1, v); } // 楼顶招牌也要在画面里
     const tan = Math.tan(this.cam.fov * Math.PI / 360), pad = this.w < 700 ? 0.985 : 0.93, upp = Math.max((x1 - x0) / (fw * pad), (y1 - y0) / (fh * pad)); // 每像素对应的世界单位
     this.fit = { dist: upp * this.h / (2 * tan), cx: l + fw / 2, cy: t + fh / 2, mid: new T.Vector3().addScaledVector(right, (x0 + x1) / 2).addScaledVector(up, (y0 + y1) / 2) };
   }
@@ -113,7 +114,7 @@ export class Scene {
     const q = this.sun.shadow.camera; q.left = q.bottom = -7; q.right = q.top = 7; q.updateProjectionMatrix(); this.lamp.position.set(BX, 4.6, 3.4); this.lamp.distance = 14;
   }
   strike(n) { this.bellV += 2.7; this.rang = n; for (const a of this.agents.values()) { a.act = 'clap'; if (n >= 3) a.cheer = 999; } this.fx.confetti(BX, 0, n >= 3 ? 320 : 40, 4, n >= 3 ? 6 : 3); if (n >= 3) this.party = 7; }
-  endBell() { if (this.mode !== 'bell') return; this.mode = ''; this.s.remove(this.bell.group); free(this.bell.group); this.bell = null; if (this.city) this.city.position.x = 0; for (const a of this.agents.values()) { a.cheer = 0; a.want = ''; a.root.position.set(this.L.door.x + 0.8, 0, this.L.door.z); } this.yaw = YAW; this.snap = true; this.tg = null; this.party = 0; this.key = ''; if (this.cat) this.cat.root.visible = true; }
+  endBell() { if (this.mode !== 'bell') return; this.mode = ''; this.s.remove(this.bell.group); free(this.bell.group); this.bell = null; if (this.city) this.city.position.x = 0; for (const a of this.agents.values()) { a.cheer = 0; a.want = ''; a.path = []; a.onArrive = null; a.jump = true; } /* 直接坐回各自的位置，不从门口挤进来 */ this.door = 0; this.yaw = YAW; this.snap = true; this.tg = null; this.party = 0; this.key = ''; if (this.cat) this.cat.root.visible = true; }
 
   /* ---------- 每帧 ---------- */
   /** still：玩家按了暂停。人和猫停在原地做小动作，不走路；街上照常 */

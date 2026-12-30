@@ -1,9 +1,10 @@
 import { useState, useEffect, useRef } from 'preact/hooks';
 import * as C from '../sim/core.js';
 import * as D from '../sim/data.js';
-import { eventView, choose, hintsOf } from '../sim/director.js';
+import { rookiePay } from '../sim/events.js';
+import { eventView, choose, hintsOf, wanOf } from '../sim/director.js';
 import { G, ui, set, act, answer, go, disk, exportCode, importCode, valid, checkpoints, slots, oldSaves, freeSlot, wipe, touch, A } from './store.js';
-import { Icon, Face, Btn, Meter, useWidth, yen, num, dateOf } from './bits.jsx';
+import { Icon, Face, Btn, Meter, Role, Run, useWidth, yen, yens, num, dateOf } from './bits.jsx';
 import { BASE, BRAND } from '../design.js';
 import { play, setSound, wake } from '../../../../shared/sound.js';
 
@@ -14,8 +15,13 @@ const Hints = ({ list, label }) => <span>{label && <em>{label}</em>}{list.map((h
 
 export function EventBox({ S }) {
   const v = eventView(S), who = v.who ? C.person(S, v.who) : v.id === 'rookie' ? { role: v.data.role, look: v.data.look ?? 0 } : null;
-  return <Sheet cls={`event k-${v.kind}`} label={v.title}><div class="pic">{who ? <Face p={who} s={92} /> : <span><Icon n={EV_ICON[v.id] || 'alert'} s={46} w={1.7} /></span>}</div><h2>{v.title}</h2><p>{v.text}</p>{ui.skip && ui.skip.state === 'held' && <p class="cap skipnote">快进停在这里。选完以后，可以接着快进到「{ui.skip.title}」完成。</p>}
+  return <Sheet cls={`event k-${v.kind}`} label={v.title}><div class="pic">{who ? <Face p={who} s={92} /> : <span><Icon n={EV_ICON[v.id] || 'alert'} s={46} w={1.7} /></span>}</div><h2>{v.title}</h2><p>{v.text}</p>{v.id === 'rookie' && <Rookie S={S} v={v} />}{ui.skip && ui.skip.state === 'held' && <p class="cap skipnote">快进停在这里。选完以后，可以接着快进到「{ui.skip.title}」完成。</p>}
     <div class="opts">{v.options.map((o, i) => <button type="button" key={i} id={`opt-${i}`} disabled={o.off} onClick={() => answer(() => choose(S, i), v.kind === 'good' ? 'coin' : 'tap')}><b>{o.t}</b><Hints list={o.hints} label={o.label} /></button>)}</div><Btn kind="ghost wide" id="event-peek" onClick={() => { play('tap'); set({ peek: true, toasts: [] }); }}>先看看公司</Btn></Sheet>;
+}
+/** 毛遂自荐的人：和招人页一样，先看能力、月薪和现金能撑多久 */
+function Rookie({ S, v }) {
+  const { role, skill } = v.data, R = D.ROLES[role], pay = rookiePay(skill), a = S.staff.filter(p => p.role === role), avg = a.length ? C.sum(a.map(p => p.skill)) / a.length : null, y = yens(pay, D.marketPay(skill));
+  return <div class="rookie"><div class="cmp"><Role r={role} l={D.levelOf(skill)} /><span>能力</span><Meter v={skill} c={R.color} h={12} mark={avg} /><b>{Math.round(skill)}</b></div><div class="price"><span><small>月薪</small><b>{y(pay)}</b></span><span><small>市场价</small><b>{y(D.marketPay(skill))}</b></span></div><Run S={S} per={pay + D.PERKS[S.perk].cost} /></div>;
 }
 /** 事件缩成底部一条：时间停着，公司随便看，点它回来做决定 */
 export const EventPeek = ({ S }) => <button type="button" class="peekbar" id="event-back" onClick={() => { play('tap'); set({ peek: false }); }}><Icon n="bell" s={20} w={2.2} /><span>等你决定：{eventView(S).title}</span><Icon n="right" s={16} w={2.6} /></button>;
@@ -24,7 +30,7 @@ function Pie({ keep, cut }) { const R = 40, L = 2 * Math.PI * R; return <svg vie
 /** 融资：先比较，选中一个，再确认。三种走法都会进入下一阶段，差别只在钱和股份 */
 export function Fund({ S }) {
   const [sel, setSel] = useState(null), list = D.INVESTORS[S.stage], fixed = C.monthly(S).fixed, nx = D.STAGES[S.stage + 1]; if (!list || !C.stageReady(S)) return null;
-  const pc = v => `${Math.round(v * 100)}%`, has = pc(S.equity), rows = [...list.map((v, i) => ({ i, who: v.who, cash: v.cash, keep: S.equity * (1 - v.eq), per: v.cash / (S.equity * v.eq * 100) })), { i: -1, who: '不拿投资', cash: 0, keep: S.equity }], on = rows.find(x => x.i === sel);
+  const pc = v => `${Math.round(v * 100)}%`, has = pc(S.equity), rows = [...list.map((v, i) => ({ i, who: v.who, cash: v.cash, keep: S.equity * (1 - v.eq), per: v.cash / (S.equity * v.eq * 100) })), { i: -1, who: '不拿投资', cash: 0, keep: S.equity }], on = rows.find(x => x.i === sel), yen = yens(S.cash, fixed, ...rows.flatMap(v => [v.cash, v.per || 0]));
   const done = () => { act(() => C.advance(S, sel), 'win'); set({ modal: null, tab: null, page: null, trail: [] }); };
   return <Sheet cls="fund" label="融资" onClose={shut}><h2>进入{nx.full}</h2><p>投资人给公司一笔钱，换走你的一部分股份。拿不拿钱都会进入{nx.name}阶段，差别只在下面这几样。</p>
     <div class="invs" role="radiogroup" aria-label="选一种走法">{rows.map(v => <button type="button" role="radio" aria-checked={sel === v.i} key={v.i} id={v.i < 0 ? 'inv-none' : `inv-${v.i}`} onClick={() => { play('pick'); setSel(v.i); }}><b class="nm">{v.who}</b><strong>{v.cash ? `+${yen(v.cash)}` : '+¥0'}</strong><Pie keep={v.keep} cut={S.equity - v.keep} /><dl><dt>你的股份</dt><dd>{v.cash ? `${has} → ${pc(v.keep)}` : `还是 ${has}`}</dd><dt>够付固定开支</dt><dd>{v.cash ? `${(v.cash / fixed).toFixed(1)} 个月` : '不增加'}</dd>{v.per && <><dt>每让出 1%</dt><dd>换 {yen(v.per)}</dd></>}</dl></button>)}</div>
@@ -35,11 +41,11 @@ const need = (S, step) => { const g = D.NEED[3][step], T = { ...S, step, ease: 0
 export function Gate({ S }) {
   if (!C.atGate(S) || !C.stageReady(S)) return null; const g = D.GATES[S.step];
   return <Sheet cls="gate" label={g.name} onClose={shut}><div class="steps3">{D.GATES.map((x, i) => <span key={x.name} class={i <= S.step ? 'on' : ''}><i>{i <= S.step ? <Icon n="check" s={14} w={3.2} /> : i + 1}</i>{x.name}</span>)}</div><h2>{g.done}</h2><p>{g.text(C.spanText(S.day))}</p>
-    <div class="opts">{g.opts.map((o, i) => <button type="button" key={i} id={`gate-${i}`} onClick={() => { act(() => C.passGate(S, i), 'win'); set({ modal: null }); }}><b>{o.t}</b><Hints list={hintsOf(S, o.fx)} label={o.fx.some(f => f.k === 'order') ? '来一张溢价单' : ''} /></button>)}</div>
+    <div class="opts">{g.opts.map((o, i) => <button type="button" key={i} id={`gate-${i}`} onClick={() => { act(() => C.passGate(S, i), 'win'); set({ modal: null }); }}><b>{o.t}</b><Hints list={hintsOf(S, o.fx, wanOf(...g.opts.flatMap(q => q.fx.filter(f => f.k === 'cash').map(f => f.v))))} label={o.fx.some(f => f.k === 'order') ? '来一张溢价单' : ''} /></button>)}</div>
     <p class="cap">接下来是{g.next}：{need(S, S.step + 1).join('，')}。</p><Btn kind="ghost wide" id="gate-wait" onClick={() => { A.hold(S); touch(); shut(); }}>再等等，先不过关</Btn></Sheet>;
 }
 export function IpoAsk({ S }) {
-  if (S.stage !== 3 || S.step < 2 || !C.stageReady(S)) return null; const v = C.valuation(S), y = S.day / D.YEAR, f = y < 3 ? 1.15 : y < 4 ? 1 : 0.85, sc = v * S.equity / 1e6 * f, i = D.RANKS.findIndex(r => sc >= r[0]), up = D.RANKS[i - 1];
+  if (S.stage !== 3 || S.step < 2 || !C.stageReady(S)) return null; const v = C.valuation(S), y = S.day / D.YEAR, f = y < 3 ? 1.15 : y < 4 ? 1 : 0.85, sc = v * S.equity / 1e6 * f, i = D.RANKS.findIndex(r => sc >= r[0]), up = D.RANKS[i - 1], yen = yens(v, v * S.equity, up ? up[0] * 1e6 / f : 0);
   return <Sheet cls="fund" label="敲钟" onClose={shut}><h2>去敲钟？</h2><p>现在上市，估值约 {yen(v)}，你持有 {Math.round(S.equity * 100)}%，身价约 {yen(v * S.equity)}，评级 {D.RANKS[i][1]}。{up ? `身价到 ${yen(up[0] * 1e6 / f)} 能拿 ${up[1]}。` : ''}产品收入越高，估值越高；{y < 3 ? '开张三年内上市，评级有加成。' : y < 4 ? '开张满四年以后，评级会打折。' : '开张满四年了，评级已经打了折。'}</p><div class="row"><Btn id="ipo-wait" onClick={() => { A.hold(S); touch(); shut(); }}>再做大一点</Btn><Btn kind="main" id="go-ipo" onClick={() => { if (C.goPublic(S)) { set({ modal: null, tab: null, page: null, trail: [], skip: null, ipo: 1 }); G.scene && G.scene.startBell(S); } }}>去敲钟</Btn></div></Sheet>;
 }
 export function Bell({ S }) {
@@ -47,18 +53,21 @@ export function Bell({ S }) {
 }
 export function strike() { if (ui.ipo < 1 || ui.ipo > 3) return; wake(); play('bell'); G.scene && G.scene.strike(ui.ipo); set({ ipo: ui.ipo + 1 }); if (ui.ipo === 4) play('win'); }
 export function Result({ S, onNew }) {
-  const r = S.ipo, d = dateOf(r.day), [ref, w] = useWidth(), [cp, setCp] = useState(false), h = 180, ms = S.months, mx = Math.max(1, ...ms.map(m => m.cash)), X = i => 8 + i / Math.max(1, ms.length - 1) * (w - 16), Y = v => h - 22 - Math.max(0, v) / mx * (h - 50), mile = S.stat.milestones.filter(m => /轮|阶段|搬进|上线|敲钟|关/.test(m.text)), big = t => /轮|阶段|敲钟/.test(t);
+  const r = S.ipo, yen = yens(r.val, r.mine), d = dateOf(r.day), [ref, w] = useWidth(), [cp, setCp] = useState(false), h = 180, ms = S.months, mx = Math.max(1, ...ms.map(m => m.cash)), X = i => 8 + i / Math.max(1, ms.length - 1) * (w - 16), Y = v => h - 22 - Math.max(0, v) / mx * (h - 50), mile = S.stat.milestones.filter(m => /轮|阶段|搬进|上线|敲钟|关/.test(m.text)), big = t => /轮|阶段|敲钟/.test(t);
+  // 金点放在线上、画在最上面；灰点落在旁边太近的点上时往上错开
+  const spot = m => { const k = Math.min(ms.length - 1, m.day / 30), i = Math.max(0, Math.floor(k)), a = (ms[i] || {}).cash || 0, b = (ms[i + 1] || ms[i] || {}).cash || 0; return { x: X(k), y: Y(a + (b - a) * (k - i)), big: big(m.text) }; }, dots = [];
+  for (const d of mile.map(spot).sort((a, b) => b.big - a.big || a.x - b.x)) { const up = d.y > 60 ? -1 : 1; let n = 0; while (n++ < 8 && dots.some(o => Math.hypot(o.x - d.x, o.y - d.y) < (o.big && d.big ? 13 : 12))) d.y += up * 4; dots.push(d); } dots.reverse();
   const text = `《敲钟之前》${S.company}\n开张 ${C.spanText(r.day)}后上市，评级 ${r.rank}「${r.title}」\n市值 ${yen(r.val)}，我持有 ${Math.round(r.equity * 100)}%，身价 ${yen(r.mine)}\n交付 ${S.stat.onTime + S.stat.late} 个客户项目，准时 ${S.stat.onTime} 个`;
   return <Sheet cls="result" label="上市成绩"><div class="rank"><b>{r.rank}</b><div><h2>{S.company}</h2><p>{r.title}。从开张到敲钟，用了 {C.spanText(r.day)}</p></div></div>
     <div class="three"><div><span>市值</span><b>{yen(r.val)}</b></div><div><span>你的股份</span><b>{Math.round(r.equity * 100)}%</b></div><div><span>你的身价</span><b>{yen(r.mine)}</b></div></div>
-    <p class="cap">账上现金一路的变化，金点是融资和上市</p>
-    <div ref={ref} class="chart"><svg width={w} height={h} role="img" aria-label="公司现金历程"><polygon points={`${X(0)},${h - 22} ${ms.map((m, i) => `${X(i)},${Y(m.cash)}`).join(' ')} ${X(ms.length - 1)},${h - 22}`} fill={BASE.ink2} opacity=".09" /><polyline points={ms.map((m, i) => `${X(i)},${Y(m.cash)}`).join(' ')} fill="none" stroke={BASE.ink2} stroke-width="2" stroke-linejoin="round" />{mile.map((m, i) => { const k = Math.min(ms.length - 1, m.day / 30), y = Y(ms[Math.max(0, Math.floor(k))]?.cash || 0); return <circle key={i} cx={X(k)} cy={y} r={big(m.text) ? 6 : 4} fill={big(m.text) ? BRAND.main : BASE.dim} stroke="#fff" stroke-width="2" />; })}<text x="8" y={h - 5}>开张</text><text x={w - 8} y={h - 5} text-anchor="end">敲钟，第 {d.y} 年 {d.m} 月</text></svg></div>
+    <p class="cap">账上现金的变化，金点是融资和上市，灰点是其他大事</p>
+    <div ref={ref} class="chart"><svg width={w} height={h} role="img" aria-label="公司现金历程"><polygon points={`${X(0)},${h - 22} ${ms.map((m, i) => `${X(i)},${Y(m.cash)}`).join(' ')} ${X(ms.length - 1)},${h - 22}`} fill={BASE.ink2} opacity=".09" /><polyline points={ms.map((m, i) => `${X(i)},${Y(m.cash)}`).join(' ')} fill="none" stroke={BASE.ink2} stroke-width="2" stroke-linejoin="round" />{dots.map((d, i) => <circle key={i} class={d.big ? 'gold' : ''} cx={d.x} cy={d.y} r={d.big ? 6 : 4} fill={d.big ? BRAND.main : BASE.dim} stroke="#fff" stroke-width="2" />)}<text x="8" y={h - 5}>开张</text><text x={w - 8} y={h - 5} text-anchor="end">敲钟，第 {d.y} 年 {d.m} 月</text></svg></div>
     <ol class="miles">{mile.map((m, i) => { const t = dateOf(m.day); return <li key={i}><time>第 {t.y} 年 {t.m} 月</time>{m.text}</li>; })}</ol>
     <div class="row wrap"><Btn kind="main" id="again" onClick={onNew}>回到标题</Btn><Btn id="keep-going" onClick={() => { G.scene && G.scene.endBell(); set({ ipo: 0 }); }}>继续经营</Btn><Btn icon="copy" onClick={() => { navigator.clipboard?.writeText(text).then(() => setCp(true), () => setCp(false)); }}>{cp ? '已复制' : '复制成绩'}</Btn></div></Sheet>;
 }
 export function Over({ S, onNew, onBack }) {
-  const m = S.months.slice(-6), t = k => C.sum(m.map(x => x[k])), rows = [['项目和产品收入', t('project') + t('product'), 1], ['薪水', t('pay')], ['租金', t('rent')], ['福利和设备', t('perk') + t('gear')], ['招人、升级、开发', t('invest')]], mx = Math.max(1, ...rows.map(r => r[1])), back = checkpoints().filter(c => valid(c) && c.gid === S.gid && c.day < S.day - 5).reverse();
-  return <Sheet cls="over" label="公司清算"><h2>现金断了</h2><p>账户连续 45 天是负的，{S.company}只能关门。{ui.skip ? `快进到「${ui.skip.title}」的路上停在了这里。` : ''}看看最近半年钱去了哪。</p><div class="bars wide">{rows.map(r => <div key={r[0]}><span>{r[0]}</span><Meter v={r[1]} max={mx} c={r[2] ? BRAND.main : BASE.ink2} h={12} /><b>{yen(r[1])}</b></div>)}</div><div class="acts">{back.map((c, i) => { const d = dateOf(c.day); return <Btn key={c.day} kind={i ? '' : 'main'} id={`back-${i}`} onClick={() => onBack(c)}>回到第 {d.y} 年 {d.m} 月重来（{c.cash >= 0 ? `那时有 ${yen(c.cash)}` : `那时刚欠 ${yen(-c.cash)}，有 45 天`}）</Btn>; })}<Btn kind={back.length ? 'ghost' : 'main'} id="restart" onClick={onNew}>回到标题，重新创业</Btn></div></Sheet>;
+  const m = S.months.slice(-6), t = k => C.sum(m.map(x => x[k])), rows = [['项目和产品收入', t('project') + t('product'), 1], ['薪水', t('pay')], ['租金', t('rent')], ['福利和设备', t('perk') + t('gear')], ['招人、升级、开发', t('invest')]], mx = Math.max(1, ...rows.map(r => r[1])), ry = yens(...rows.map(r => r[1])), back = checkpoints().filter(c => valid(c) && c.gid === S.gid && c.day < S.day - 5).reverse();
+  return <Sheet cls="over" label="公司清算"><h2>现金断了</h2><p>账户连续 45 天是负的，{S.company}只能关门。{ui.skip ? `快进到「${ui.skip.title}」的路上停在了这里。` : ''}看看最近半年钱去了哪。</p><div class="bars wide">{rows.map(r => <div key={r[0]}><span>{r[0]}</span><Meter v={r[1]} max={mx} c={r[2] ? BRAND.main : BASE.ink2} h={12} /><b>{ry(r[1])}</b></div>)}</div><div class="acts">{back.map((c, i) => { const d = dateOf(c.day); return <Btn key={c.day} kind={i ? '' : 'main'} id={`back-${i}`} onClick={() => onBack(c)}>回到第 {d.y} 年 {d.m} 月重来（{c.cash >= 0 ? `那时有 ${yen(c.cash)}` : `那时刚欠 ${yen(-c.cash)}，有 45 天`}）</Btn>; })}<Btn kind={back.length ? 'ghost' : 'main'} id="restart" onClick={onNew}>回到标题，重新创业</Btn></div></Sheet>;
 }
 export function Settings({ S, onTitle, onLoad }) {
   const [code, setCode] = useState(''), [msg, setMsg] = useState(''), [ask, setAsk] = useState(null);

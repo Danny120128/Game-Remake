@@ -126,7 +126,13 @@ function floorTex(level, L, block, zones) {
 }
 let poolTex = null; const pool = () => (poolTex ||= canvasTex(128, 128, c => { const g = c.createRadialGradient(64, 64, 0, 64, 64, 64); g.addColorStop(0, 'rgba(255,214,150,1)'); g.addColorStop(0.45, 'rgba(255,196,120,.42)'); g.addColorStop(1, 'rgba(255,180,100,0)'); c.fillStyle = g; c.fillRect(0, 0, 128, 128); }).tex);
 
+/** 公司名做成的牌子：字按牌子大小撑满，短名字更大 */
+function nameplate(name, w, h, glow = 0.2) {
+  const H = 256, W = Math.round(H * w / h), t = canvasTex(W, H, c => { c.fillStyle = BRAND.main; c.textAlign = 'center'; c.textBaseline = 'middle'; let f = 214; do c.font = `${f}px "Smiley Sans","PingFang SC","Microsoft YaHei",sans-serif`; while (c.measureText(name).width > W - 24 && (f -= 6) > 40); c.fillText(name, W / 2, H / 2 + f * 0.03); });
+  return new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshStandardMaterial({ map: t.tex, transparent: true, alphaTest: 0.25, roughness: 0.35, metalness: 0.35, emissive: BRAND.main, emissiveIntensity: glow, emissiveMap: t.tex }));
+}
 export function buildOffice(level, gear, L, name = '') {
+  let sign = null;
   const g = new T.Group(), k = new Kit({ ao: 0.16 }), sh = new Kit(), th = LOOK[level], { W, D, hw, hd } = L, wallH = WALL[level], r = seeded(31 + level * 7);
   const block = [], shade = [], hits = [], pools = [];
   const solid = (x, z, w, d, s) => { block.push([x - w / 2, z - d / 2, x + w / 2, z + d / 2]); if (s !== 0) shade.push([x - w / 2 + 0.05, z - d / 2 + 0.05, x + w / 2 - 0.05, z + d / 2 - 0.05, s]); };
@@ -186,7 +192,13 @@ export function buildOffice(level, gear, L, name = '') {
     plant(k, hw - 0.7, -hd + 2.4, 1, 1.6, M.white); solid(hw - 0.7, -hd + 2.4, 0.7, 0.7); plant(k, -hw + 0.75, hd - 2.5, 0, 1.45, M.cream); solid(-hw + 0.75, hd - 2.5, 0.6, 0.6); plant(k, L.lounge.x - 3.0, hd - 0.75, 1, 1.5, M.white); solid(L.lounge.x - 3.0, hd - 0.75, 0.65, 0.65); plant(k, hw - 0.6, 0.9, 2, 1.35, M.graphite); solid(hw - 0.6, 0.9, 0.5, 0.5);
     k.box(0.78, 0.78, 2.4, M.walnut, -hw + 1.95, 0, hd - 3.5, { r: 0.05 }); k.box(0.86, 0.05, 2.5, M.white, -hw + 1.95, 0.78, hd - 3.5, { r: 0.016, s: 'satin' }); k.box(0.012, 0.03, 2.3, M.brass, -hw + 2.345, 0.36, hd - 3.5, { r: 0.004, s: 'metal' }); k.box(0.3, 0.02, 0.22, M.metal, -hw + 1.9, 0.83, hd - 3.9, { r: 0.006 }); k.box(0.02, 0.22, 0.34, M.metal, -hw + 1.82, 0.84, hd - 3.9, { r: 0.006, rz: 0.15 }); k.turn([[0, 0], [0.05, 0], [0.075, 0.09], [0.04, 0.17], [0.05, 0.2]], M.clay, -hw + 1.95, 0.83, hd - 2.75); for (let i = 0; i < 5; i++) k.leaf(0.09, 0.22, M.leafLight, -hw + 1.95, 1.02, hd - 2.75, { rx: -1.1, ry: i * 1.26 }); solid(-hw + 1.95, hd - 3.5, 0.9, 2.5);
     for (let i = 0; i < 11; i++) k.box(0.05, 2.1, 0.11, i % 2 ? M.walnut : M.oakDark, -hw + 0.18, 0.42, hd - 5.05 + i * 0.27, { r: 0.012 }); // 木格栅墙，挂公司名
-    const t = canvasTex(1024, 256, (c, w, h) => { c.fillStyle = BRAND.main; c.textAlign = 'center'; c.textBaseline = 'middle'; let f = 170; do c.font = `${f}px "Smiley Sans","PingFang SC","Microsoft YaHei",sans-serif`; while (c.measureText(name).width > w - 20 && (f -= 8) > 40); c.fillText(name, w / 2, h / 2); }), m = new T.Mesh(new T.PlaneGeometry(2.3, 0.575), new T.MeshStandardMaterial({ map: t.tex, transparent: true, alphaTest: 0.25, roughness: 0.35, metalness: 0.35, emissive: BRAND.main, emissiveIntensity: 0.18, emissiveMap: t.tex })); m.position.set(-hw + 0.27, 1.72, hd - 3.7); m.rotation.y = Math.PI / 2; g.add(m); g.userData.logo = m;
+    k.box(0.07, 1.1, 3.7, M.graphite, -hw + 0.27, 1.42, hd - 3.85, { r: 0.02, s: 'metal' }); for (const y of [1.4, 2.5]) k.box(0.1, 0.035, 3.74, M.brass, -hw + 0.27, y, hd - 3.85, { r: 0.01, s: 'metal' });
+    const inn = nameplate(name, 3.5, 0.96, 0.5); inn.position.set(-hw + 0.312, 1.97, hd - 3.85); inn.rotation.y = Math.PI / 2; g.add(inn); g.userData.logo = inn;
+    // 楼顶招牌：立在后墙顶上，两排钢架撑着，字是发光的
+    const sw = Math.min(6.4, W - 2), sh2 = 1.16, sx = 0.2, sy = wallH + 0.34, sz = -hd; sign = { x: sx, z: sz, w: sw, top: sy + sh2 + 0.05 };
+    k.box(sw, sh2, 0.1, M.graphite, sx, sy, sz, { r: 0.03, s: 'metal' }); for (const y of [sy - 0.03, sy + sh2 - 0.02]) k.box(sw + 0.08, 0.05, 0.16, M.brass, sx, y, sz, { r: 0.012, s: 'metal' }); for (const x of [-1, 1]) k.box(0.05, sh2, 0.16, M.brass, sx + x * (sw / 2 + 0.015), sy, sz, { r: 0.012, s: 'metal' });
+    for (let i = 0; i < 5; i++) { const x = sx - sw / 2 + 0.4 + i * (sw - 0.8) / 4; k.box(0.07, 0.36, 0.07, M.graphite, x, wallH, sz, { r: 0.01, s: 'metal' }); k.rod([x, wallH + 0.02, sz - 0.42], [x, sy + 0.7, sz - 0.05], 0.022, M.graphite, { s: 'metal' }); }
+    const out = nameplate(name, sw - 0.5, sh2 - 0.18, 0.5); out.position.set(sx, sy + sh2 / 2, sz + 0.058); g.add(out);
     shelf(k, hw - 0.3, -1.3, 2.6, 2.0, Math.PI / 2, r, M.brass); solid(hw - 0.3, -1.3, 0.42, 2.7);
   }
   const bzs = [...new Set(L.seats.map(s => s.bz))], xs = L.seats.map(s => s.x), ax = Math.min(...xs), bx = Math.max(...xs);
@@ -244,7 +256,7 @@ export function buildOffice(level, gear, L, name = '') {
   const perSeat = screens.length / L.seats.length, sm = new T.InstancedMesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ toneMapped: false }), screens.length);
   screens.forEach((s, i) => { o.rotation.order = 'YXZ'; o.position.set(s.x + Math.sin(s.ry) * s.f * 0, s.y, s.z + s.f * 0.0155); o.rotation.set(s.f > 0 ? s.tilt : -s.tilt, (s.f > 0 ? 0 : Math.PI) + s.ry, 0); o.scale.set(s.w, s.h, 1); o.updateMatrix(); sm.setMatrixAt(i, o.matrix); sm.setColorAt(i, new T.Color(M.screen)); }); sm.frustumCulled = false; g.add(sm);
   const lm = new T.InstancedMesh(new T.PlaneGeometry(0.028, 0.028), new T.MeshBasicMaterial({ toneMapped: false }), Math.max(1, leds.length)); leds.forEach((p, i) => { o.rotation.set(0, 0, 0); o.position.set(...p); o.scale.set(1, 1, 1); o.updateMatrix(); lm.setMatrixAt(i, o.matrix); lm.setColorAt(i, new T.Color('#7FD3A0')); }); lm.frustumCulled = false; g.add(lm);
-  return { group: g, block, hits, screens: sm, perSeat, leds: lm, pools: pm };
+  return { group: g, sign, block, hits, screens: sm, perSeat, leds: lm, pools: pm };
 }
 
 /* ---------- 窗外 ---------- */

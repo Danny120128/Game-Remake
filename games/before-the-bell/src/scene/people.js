@@ -1,6 +1,7 @@
 // 小人：每人一个网格、13 根骨头。头身比统一是 1 : 3.4；发型、眼镜来自长相参数，衣服跟着岗位走。
 import * as T from 'three';
 import { Kit, paint } from './kit.js';
+import { hairOn } from './hair.js';
 import { lookOf, outfitOf, mix } from '../looks.js';
 import { BASE, BRAND, MATTER } from '../design.js';
 
@@ -10,23 +11,6 @@ const B = { hips: 0, torso: 1, head: 2, uaL: 3, faL: 4, uaR: 5, faR: 6, thL: 7, 
 export const HIP = 0.62; const SHO = 1.03, NECK = 1.09, UA = 0.215, FA = 0.205, TH = 0.29, SX = 0.182, LX = 0.082;
 const BONES = [[-1, 0, HIP, 0], [0, 0, 0.04, 0], [1, 0, NECK - HIP - 0.04, 0], [1, -SX, SHO - HIP - 0.04, 0], [3, 0, -UA, 0], [1, SX, SHO - HIP - 0.04, 0], [5, 0, -UA, 0], [0, -LX, 0, 0], [7, 0, -TH, 0], [0, LX, 0, 0], [9, 0, -TH, 0], [6, 0, -FA - 0.03, 0.02], [4, 0.06, -FA - 0.02, 0.05]];
 
-function hairOn(k, st, h, trim) {
-  const R = 0.2, y = NECK + 0.2, cap = (s = 1.09, th = 1.72, rx = -0.4) => k.ball(R * s, h, 0, y + 0.008, -0.012, { th, rx, sy: 1.03, seg: 16 }), hi = mix(h, '#FFFFFF', 0.1);
-  switch (st) {
-    case 0: cap(); k.box(0.3, 0.07, 0.1, hi, 0.03, y + 0.1, 0.13, { r: 0.03, rz: -0.16, rx: 0.3 }); k.box(0.1, 0.06, 0.09, h, -0.13, y + 0.085, 0.12, { r: 0.028, rz: 0.4 }); break;
-    case 1: cap(1.12, 1.85); k.box(0.42, 0.26, 0.24, h, 0, y - 0.17, -0.09, { r: 0.09 }); k.box(0.34, 0.06, 0.08, hi, 0, y + 0.095, 0.15, { r: 0.028 }); break;
-    case 2: cap(); k.ball(0.095, h, 0, y + 0.24, -0.06, { seg: 12 }); k.ring(0.06, 0.018, trim, 0, y + 0.185, -0.05, { rx: Math.PI / 2 - 0.2, seg: 12 }); k.box(0.26, 0.05, 0.07, hi, 0, y + 0.115, 0.14, { r: 0.022 }); break;
-    case 3: cap(1.12, 1.85); k.box(0.38, 0.42, 0.16, h, 0, y - 0.36, -0.13, { r: 0.07 }); k.box(0.2, 0.06, 0.08, hi, -0.07, y + 0.1, 0.14, { r: 0.026, rz: 0.24 }); k.box(0.14, 0.05, 0.08, h, 0.1, y + 0.1, 0.14, { r: 0.024, rz: -0.3 }); break;
-    case 4: cap(1.08); [[-0.09, 0.17, 0.09, 0.075], [0.02, 0.2, 0.06, 0.085], [0.11, 0.165, 0.04, 0.072], [-0.03, 0.2, -0.05, 0.085], [0.07, 0.19, -0.08, 0.075], [-0.11, 0.15, -0.03, 0.07]].forEach(([a, b, c, r], i) => k.ball(r, i % 2 ? hi : h, a, y + b, c, { seg: 9 })); break;
-    case 5: k.ball(R * 1.12, trim, 0, y + 0.02, -0.01, { th: 1.42, rx: -0.1, seg: 16 }); k.box(0.26, 0.022, 0.17, mix(trim, '#000000', 0.12), 0, y + 0.055, 0.225, { r: 0.01, rx: 0.12 }); k.ball(0.022, mix(trim, '#FFFFFF', 0.3), 0, y + 0.245, -0.03, { seg: 8 }); k.box(0.36, 0.13, 0.1, h, 0, y - 0.11, -0.12, { r: 0.045 }); break;
-    case 6: cap(1.045, 1.6, -0.34); break;
-    case 7: cap(1.05); for (let i = 0; i < 15; i++) { const a = i * 2.4, q = i / 15, rr = 0.2 * Math.sqrt(1 - (q * 0.96) ** 2); k.ball(0.07, i % 3 ? h : hi, Math.cos(a) * rr * 0.95, y + 0.05 + q * 0.17, Math.sin(a) * rr * 0.95 - 0.02 + (Math.sin(a) > 0.55 ? -0.035 : 0), { seg: 8 }); } break;
-    case 8: cap(); k.ball(0.05, trim, 0, y + 0.08, -0.21, { seg: 8 }); k.box(0.1, 0.3, 0.09, h, 0, y - 0.22, -0.25, { r: 0.042, rx: 0.16 }); k.box(0.24, 0.05, 0.07, hi, 0.03, y + 0.112, 0.14, { r: 0.022, rz: -0.12 }); break;
-    case 9: cap(1.13, 1.95); k.box(0.42, 0.15, 0.26, h, 0, y - 0.1, -0.07, { r: 0.06 }); k.box(0.36, 0.07, 0.08, hi, 0, y + 0.075, 0.15, { r: 0.03 }); break;
-    case 10: k.ball(R * 1.08, h, 0, y, -0.012, { th: 1.8, rx: -0.5, seg: 16 }); k.box(0.4, 0.2, 0.2, h, 0, y - 0.13, -0.09, { r: 0.08 }); k.box(0.3, 0.05, 0.07, h, 0, y + 0.07, 0.155, { r: 0.022 }); k.ball(0.225, trim, 0.025, y + 0.135, -0.03, { sy: 0.42, rz: -0.18, seg: 16 }); k.cyl(0.01, 0.014, 0.05, trim, 0.045, y + 0.21, -0.03, { seg: 6 }); break;
-    case 11: cap(1.09, 1.6, -0.62); k.box(0.3, 0.075, 0.18, hi, 0, y + 0.15, 0.03, { r: 0.034, rx: -0.3 }); break;
-  }
-}
 function wear(k, role, o, founder) {
   const y = HIP, white = MATTER.white, top = [[0.0, 0], [0.128, 0.01], [0.14, 0.1], [0.162, 0.27], [0.158, 0.36], [0.105, 0.425], [0.05, 0.45], [0, 0.452]], torso = (c, s = 1, o2 = {}) => k.turn(top, c, 0, y, 0, { sx: s, sz: s * 0.74, s: 'cloth', seg: 16, ...o2 });
   k.bone = B.torso;
@@ -47,7 +31,7 @@ export function personGeo(p) {
   k.bone = B.head; k.ball(R, skin, 0, hy, 0, { sx: 0.98, sy: 1.02, sz: 0.95, seg: 18 }); k.ball(0.021, mix(skin, '#D0725A', 0.3), 0, hy - 0.028, R * 0.955, { seg: 8 });
   for (const x of [-1, 1]) { k.ball(0.036, mix(skin, '#C96F55', 0.12), x * R * 0.97, hy - 0.015, 0, { sx: 0.55, seg: 8 }); k.ball(0.021, '#26222E', x * 0.07, hy + 0.008, R * 0.885, { sy: 1.35, sz: 0.45, s: 'satin', seg: 8 }); k.ball(0.031, '#EE8F7A', x * 0.112, hy - 0.05, R * 0.775, { sy: 0.62, sz: 0.35, seg: 8 }); k.box(0.052, 0.01, 0.012, mix(L.hair, '#000000', 0.12), x * 0.07, hy + 0.05, R * 0.91, { r: 0.004, rz: x * -0.1 }); }
   k.ring(0.03, 0.0055, '#9C4F40', 0, hy - 0.066, R * 0.9, { arc: Math.PI * 0.8, rz: Math.PI * 1.1, rx: 0.32, seg: 8 });
-  hairOn(k, L.style, L.hair, p.founder ? BRAND.main : o.trim);
+  hairOn(k, L.style, L.hair, p.founder ? BRAND.main : o.trim, hy);
   if (L.glasses) { for (const x of [-1, 1]) { k.ring(0.047, 0.0075, BASE.ink, x * 0.071, hy + 0.006, R * 0.96, { seg: 14, s: 'satin' }); k.rod([x * 0.115, hy + 0.012, R * 0.9], [x * 0.196, hy + 0.012, 0.0], 0.006, BASE.ink, { seg: 4 }); } k.rod([-0.026, hy + 0.01, R * 0.98], [0.026, hy + 0.01, R * 0.98], 0.006, BASE.ink, { seg: 4 }); }
   if (L.phones) { k.ring(R * 1.13, 0.015, MATTER.graphite, 0, hy + 0.01, -0.01, { arc: Math.PI, seg: 18, s: 'satin' }); for (const x of [-1, 1]) { k.cyl(0.055, 0.055, 0.045, MATTER.graphite, x * R * 1.09, hy - 0.035, -0.005, { rz: Math.PI / 2, seg: 12, r: 0.015, s: 'satin' }); k.cyl(0.036, 0.036, 0.01, MATTER.metal, x * (R * 1.09 + 0.025), hy - 0.02, -0.005, { rz: Math.PI / 2, seg: 10 }); } }
   if (L.mic) { k.ring(R * 1.08, 0.009, MATTER.graphite, 0, hy + 0.01, -0.01, { arc: Math.PI, seg: 14 }); k.cyl(0.036, 0.036, 0.03, MATTER.graphite, R * 1.03, hy - 0.03, 0, { rz: Math.PI / 2, seg: 10 }); k.rod([R * 1.03, hy - 0.04, 0.02], [0.07, hy - 0.105, R * 0.92], 0.006, MATTER.graphite, { seg: 5 }); k.ball(0.014, MATTER.graphite, 0.066, hy - 0.105, R * 0.93, { seg: 7 }); }
@@ -119,7 +103,7 @@ export class Agent {
 /** 办公室的猫：睡一会儿、走一会儿、坐着看人干活 */
 export class Cat {
   constructor() {
-    const c = '#5A5560', w = MATTER.white, r = this.root = new T.Group(), k = new Kit(); k.box(0.17, 0.16, 0.38, c, 0, -0.08, 0, { r: 0.07 }); k.box(0.12, 0.05, 0.2, w, 0, -0.09, 0.08, { r: 0.024 }); k.ball(0.095, c, 0, 0.1, 0.22, { seg: 12 }); k.ball(0.045, w, 0, 0.075, 0.29, { sy: 0.75, seg: 8 }); k.ball(0.012, '#D98A84', 0, 0.092, 0.334, { seg: 6 });
+    const c = '#D9833A', w = MATTER.white, r = this.root = new T.Group(), k = new Kit(); k.box(0.17, 0.16, 0.38, c, 0, -0.08, 0, { r: 0.07 }); k.box(0.12, 0.05, 0.2, w, 0, -0.09, 0.08, { r: 0.024 }); k.ball(0.095, c, 0, 0.1, 0.22, { seg: 12 }); k.ball(0.045, w, 0, 0.075, 0.29, { sy: 0.75, seg: 8 }); k.ball(0.012, '#D98A84', 0, 0.092, 0.334, { seg: 6 });
     for (const x of [-1, 1]) { k.cone(0.035, 0.075, c, x * 0.055, 0.165, 0.205, { seg: 5, rz: x * -0.12 }); k.ball(0.013, BRAND.main, x * 0.038, 0.118, 0.3, { seg: 6 }); } for (let i = 0; i < 5; i++) { const a = v => [Math.sin(v * 0.6) * 0.03, 0.02 + v * 0.055 + v * v * 0.004, -0.18 - Math.sin(v / 5 * 2.2) * 0.13]; k.rod(a(i), a(i + 1), 0.022 - i * 0.002, i > 3 ? w : c, { seg: 6 }); } k.ring(0.075, 0.012, BRAND.main, 0, 0.045, 0.17, { rx: 0.9, seg: 12 });
     this.body = k.mesh(true, false); r.add(this.body); this.legs = [0, 1].map(i => { for (const [x, z] of i ? [[-0.055, 0.13], [0.055, -0.13]] : [[0.055, 0.13], [-0.055, -0.13]]) { k.cyl(0.026, 0.022, 0.14, c, x, -0.14, z, { seg: 7 }); k.ball(0.028, w, x, -0.135, z + 0.01, { sy: 0.7, seg: 7 }); } const m = k.mesh(true, false); m.position.y = 0.155; r.add(m); return m; }); this.path = []; this.wait = 0; this.mode = 'sit'; this.lie = 0; this.sit = 0;
   }

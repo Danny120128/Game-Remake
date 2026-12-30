@@ -16,3 +16,5 @@ export const shots = dir => { fs.mkdirSync(dir, { recursive: true }); return dir
 export const save8 = k => { const d = new URL('./saves/', import.meta.url), f = fs.readdirSync(d).find(x => x.startsWith(k)); return JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(fs.readFileSync(new URL(f, d), 'utf8').replace(/\s+/g, '')), c => c.charCodeAt(0)))); };
 /** 点「去做」按钮会走的同一条路 */
 export const goto = (p, where, extra) => p.evaluate(([w, x]) => { __game.UI.go(w, x); return new Promise(r => setTimeout(r, 60)); }, [where, extra]);
+/** 现在正式网址上的版本（v3）真实跑出来的存档：garage angel b ipo */
+export const saveV3 = k => JSON.parse(fs.readFileSync(new URL(`./saves-v3/${k}.json`, import.meta.url), 'utf8'));

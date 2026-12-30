@@ -12,6 +12,10 @@ const nm = (S, e) => who(S, e).name;
 const hands = S => S.staff.filter(p => !p.founder && !(p.away > 0));
 const proj = (S, e) => S.projects.find(x => x.id === e.ref), prod = (S, e) => S.products.find(x => x.id === e.ref);
 const top = S => S.products.slice().sort((a, b) => b.users - a.users)[0];
+/** 按现在的办公室挑一句：0 车库，1 共享办公，2 整层办公，3 独栋总部。没写到的级别用前一个 */
+const at = (S, ...list) => list[Math.min(S.office, list.length - 1)];
+/** 毛遂自荐的人要的月薪：市场价八折 */
+export const rookiePay = skill => Math.round(D.marketPay(Math.max(12, Math.min(96, skill))) * 0.8 / 100) * 100;
 const flag = (S, f) => S.flags && S.flags[f];
 const since = (S, f) => flag(S, f) ? S.day - flag(S, f).day : -1;
 const midway = S => S.projects.find(p => p.kind === 'order' && C.progress(p.needs) > 0.2 && C.progress(p.needs) < 0.75);
@@ -46,7 +50,7 @@ export const EVENTS = {
     text: [
       (S, e) => `${nm(S, e)}的薪水是市场价的 ${Math.round(C.fair(who(S, e)) * 100)}%，有公司开出了更高的价。`,
       (S, e) => `${nm(S, e)}坦白说，这周接了两个猎头的电话。${ta(who(S, e))}现在的薪水只有市场价的 ${Math.round(C.fair(who(S, e)) * 100)}%。`,
-      (S, e) => `对面楼的公司约${nm(S, e)}喝了咖啡，开价比你高一截。`],
+      (S, e) => `${at(S, '隔壁街', '楼上', '对面楼')}的公司约${nm(S, e)}喝了咖啡，开价比你高一截。`],
     options: (S, e) => { const p = who(S, e), to = Math.round(D.marketPay(p.skill) * 1.06 / 100) * 100; return [
       { t: '跟上市场价', fx: [{ k: 'pay', who: p.id, to }, { k: 'mood', who: p.id, v: 10 }] },
       p.mood >= 66 ? { t: '聊聊公司的未来', label: `心情不错，${ta(p)}愿意留下`, fx: [{ k: 'mood', who: p.id, v: -6 }] } : { t: '聊聊公司的未来', label: '心情不到 66，留不住', off: true, fx: [] },
@@ -74,7 +78,7 @@ export const EVENTS = {
 
   burnout: { kind: 'bad', title: '连着冲刺太久了', cd: 180,
     when: S => S.projects.some(p => p.sprintDays > 12),
-    text: [() => '茶水间有人小声说：这个月没见过天黑前的地铁。', () => '凌晨一点，办公室的灯还全亮着。有人趴在键盘上睡着了。', () => '外卖员已经认识你们每个人了，这不是好事。'],
+    text: [S => `${at(S, '泡面的时候', '茶水间里')}有人小声说：这个月没见过天黑前的地铁。`, S => `凌晨一点，${at(S, '车库', '办公室', '办公室', '整栋楼')}的灯还全亮着。有人趴在键盘上睡着了。`, () => '外卖员已经认识你们每个人了，这不是好事。'],
     options: S => [
       { t: '全员休息两天', fx: [{ k: 'party', v: 2 }, { k: 'energyAll', v: 22 }, { k: 'moodAll', v: 5 }] },
       { t: '发冲刺奖金', fx: [{ k: 'cash', v: -1200 * S.staff.length }, { k: 'moodAll', v: 8 }] },
@@ -124,23 +128,23 @@ export const EVENTS = {
     when: S => S.staff.length >= 4 && !!duo(S), data: S => { const a = duo(S); return { a: a[0].id, b: a[1].id }; },
     text: [
       (S, e) => `${(C.person(S, e.data.a) || {}).name}和${(C.person(S, e.data.b) || {}).name}为一个方案争了一下午，谁也不肯退。`,
-      (S, e) => `会议室的门没关好，全公司都听见${(C.person(S, e.data.a) || {}).name}和${(C.person(S, e.data.b) || {}).name}在争。`],
+      (S, e) => `${at(S, '车库就这么大，所有人都听见', '隔壁公司的人探头来看：', '会议室的门没关好，全公司都听见')}${(C.person(S, e.data.a) || {}).name}和${(C.person(S, e.data.b) || {}).name}在争。`],
     options: (S, e) => [
       { t: `按${(C.person(S, e.data.a) || {}).name}的来`, fx: [{ k: 'mood', who: e.data.a, v: 10 }, { k: 'mood', who: e.data.b, v: -12 }] },
       { t: `按${(C.person(S, e.data.b) || {}).name}的来`, fx: [{ k: 'mood', who: e.data.b, v: 10 }, { k: 'mood', who: e.data.a, v: -12 }] },
       { t: '两版都做出来比一比', fx: [{ k: 'energy', who: e.data.a, v: -18 }, { k: 'energy', who: e.data.b, v: -18 }, { k: 'research', v: 40 + S.stage * 20 }] }] },
 
-  noise: { kind: 'bad', title: '楼上在装修', cd: 300,
+  noise: { kind: 'bad', title: (S, e) => (e.n || 1) % 2 === 0 ? '空调坏了' : at(S, '隔壁在装修', '楼上在装修', '楼上在装修', '隔壁地块在施工'), cd: 300,
     when: S => S.office >= 1 && S.staff.length >= 4,
-    text: [() => '电钻从早上九点响到下午六点，还要响一个星期。', () => '空调坏了，维修师傅说配件要等三天。办公室像个蒸笼。'],
+    text: [S => `${at(S, '电钻', '电钻', '电钻', '打桩机')}从早上九点响到下午六点，还要响一个星期。`, S => `维修师傅说配件要等三天。${at(S, '车库', '办公室', '办公室', '整栋楼')}像个蒸笼。`],
     options: (S, e) => [
-      { t: '租两天会议室', fx: [{ k: 'cash', v: -k(S, 3000, e) }, { k: 'moodAll', v: 3 }] },
+      { t: '去外面租两天会议室', fx: [{ k: 'cash', v: -k(S, 3000, e) }, { k: 'moodAll', v: 3 }] },
       { t: '大家回家办公', fx: [{ k: 'energyAll', v: 6 }, { k: 'party', v: 1 }] },
       { t: '忍一忍', fx: [{ k: 'moodAll', v: -6 }] }] },
 
   typhoon: { kind: 'bad', title: '台风要来了', cd: 330,
     when: S => S.day % 360 > 150 && S.day % 360 < 280 && S.staff.length >= 3,
-    text: [() => '天文台刚挂出八号风球，地铁一小时后减班。', () => '风已经把楼下的招牌吹歪了，大家都在看手机上的台风路径。'],
+    text: [() => '天文台刚挂出八号风球，地铁一小时后减班。', S => `${at(S, '风把街口的招牌吹歪了', '风已经把楼下的招牌吹歪了', '风已经把楼下的招牌吹歪了', '风吹得楼顶的公司招牌嗡嗡响')}，大家都在看手机上的台风路径。`],
     options: S => [
       { t: '现在就让大家回家', fx: [{ k: 'party', v: 1 }, { k: 'moodAll', v: 6 }] },
       { t: '叫车送每个人', fx: [{ k: 'cash', v: -300 * S.staff.length }, { k: 'moodAll', v: 4 }] },
@@ -179,7 +183,7 @@ export const EVENTS = {
 
   expo: { kind: 'good', title: '行业大会招展', cd: 240,
     when: S => S.stage >= 1 && S.cash > C.monthly(S).fixed * 2,
-    text: [() => '主办方还剩最后几个展位，去的都是潜在客户。', () => '一年一度的科技展又来了。去年隔壁公司就是在那里签下大客户的。', () => '主办方打来电话：有人退展，主展位可以便宜给你。'],
+    text: [() => '主办方还剩最后几个展位，去的都是潜在客户。', () => '一年一度的科技展又来了。去年有家同行就是在那里签下大客户的。', () => '主办方打来电话：有人退展，主展位可以便宜给你。'],
     options: (S, e) => [
       { t: '拿下主展位', fx: [{ k: 'cash', v: -k(S, 14000, e) }, { k: 'rep', v: 12 + S.stage * 9 }, { k: 'order', v: 1.1 }] },
       { t: '派人去听听', fx: [{ k: 'cash', v: -k(S, 1500, e) }, { k: 'exp', v: 60 + S.stage * 60 }] },
@@ -207,9 +211,9 @@ export const EVENTS = {
     text: [
       (S, e) => `一个年轻人带着作品上门，想做${D.ROLES[e.data.role].name}，说薪水低点没关系。`,
       (S, e) => `收件箱里有一封手写信的照片：「我想来做${D.ROLES[e.data.role].name}，先学东西，薪水好说。」`,
-      (S, e) => `前台说有人等了一下午。${ta(e.data)}自学了两年，想从${D.ROLES[e.data.role].name}做起。`],
+      (S, e) => `${at(S, '卷帘门外有人等了一下午', '门口有人等了一下午', '前台说有人等了一下午')}。${ta(e.data)}自学了两年，想从${D.ROLES[e.data.role].name}做起。`],
     options: (S, e) => [
-      { t: `给${ta(e.data)}一个工位`, label: `L${D.levelOf(e.data.skill)} ${D.ROLES[e.data.role].name}，薪水是市场价八折，下次调薪再谈`, fx: [{ k: 'join', role: e.data.role, skill: e.data.skill, look: e.data.look }] },
+      { t: `给${ta(e.data)}一个工位`, label: '月薪是市场价八折，不收签约费，下次调薪再谈', fx: [{ k: 'join', role: e.data.role, skill: e.data.skill, look: e.data.look }] },
       { t: '留个联系方式', fx: [{ k: 'rep', v: 1 }] }] },
 
   press: { kind: 'good', title: '记者想来采访', cd: 240,

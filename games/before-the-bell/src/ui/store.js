@@ -89,6 +89,8 @@ export function frozen(key, list) {
   const by = new Map(list.map(x => [x.id, x])), out = m.map(id => by.get(id)).filter(Boolean), had = new Set(m);
   for (const x of list) if (!had.has(x.id)) { out.push(x); m.push(x.id); } return out;
 }
+/** 换了排序方式：忘掉旧顺序，重新排一次 */
+export const reorder = key => { delete orderMemo[key]; };
 const thaw = () => { for (const k in orderMemo) delete orderMemo[k]; if (G.S) C.sweep(G.S); };
 
 /* ---------- 去哪里 ---------- */

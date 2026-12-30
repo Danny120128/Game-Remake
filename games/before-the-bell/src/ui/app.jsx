@@ -2,8 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import * as C from '../sim/core.js';
 import * as D from '../sim/data.js';
 import { G, ui, set, emit, useUI, go, back, close, carryOn, setSpeed, clock, CLOCK, skipping, stopSkip, resumeSkip, dropSkip, openTeam, narrow, touch, A, K } from './store.js';
-import { Icon, Btn, Meter, yen, signed, num, dateOf, months } from './bits.jsx';
-import { Orders, ReceiptBody, stateText } from './panels.jsx';
+import { Icon, Btn, Meter, yen, yens, exact, signed, num, dateOf, months } from './bits.jsx';
+import { Orders, ReceiptBody, sumOf, stateText } from './panels.jsx';
 import { Team } from './team.jsx';
 import { Products } from './products.jsx';
 import { Office } from './office.jsx';
@@ -48,10 +48,11 @@ const HELD = { event: '来了件要你定的事', red: '账户变成负的了', 
 function SkipCard({ S }) {
   const R = ui.skip, q = K.report(R), end = R.state === 'end', main = R.done.find(r => r.id === R.pid), rest = q.done.filter(r => r.id !== R.pid), P = S.projects.find(p => p.id === R.pid), chk = K.check(S, P), room = S.projects.length < C.parallel(S) && C.openOrders(S).length > 0;
   const left = P && P.team.length ? C.forecast(S, P, P.team, P.sprint).days : Infinity;
+  const tail = C.sum(rest.map(r => r.rest || 0)), y = (main ? exact : yens)(q.net, tail, ...(R.why === 'doom' ? [S.cash] : []), ...(main ? sumOf(main) : []));
   return <section class={`skipcard ${end ? '' : 'held'}`} id="skip-card" aria-label="快进结果"><header><span class="ok"><Icon n={main ? 'check' : ['red', 'empty', 'doom', 'over'].includes(R.why) ? 'alert' : R.why === 'gone' ? 'close' : 'pause'} s={18} w={3} /></span><h3 class="grow">{main ? `「${R.title}」${R.kind === 'order' ? '交付了' : R.kind === 'update' ? '更新好了' : '上线了'}` : R.why === 'gone' ? `「${R.title}」已经停掉了` : `快进停下：${R.why === 'doom' ? `${Math.max(1, Math.ceil(C.redLeft(S) ?? 0))} 天后清算` : HELD[R.why] || '项目不在了'}`}</h3><button type="button" class="x sm" id="skip-close" aria-label="收起" onClick={() => { play('tap'); dropSkip(); }}><Icon n="close" s={16} /></button></header>
-    {main && <ReceiptBody r={main} S={S} />}
-    {R.why === 'doom' && <p class="bad" id="skip-why">账户还欠 {yen(-S.cash)}，到期没转正，公司就没了。接着快进不会再拦你。</p>}
-    <p>过去 {q.days} 天，现金一共 <b class={q.net < 0 ? 'bad' : 'good'}>{signed(q.net)}</b>{main && main.kind === 'order' ? '，已经减掉这段时间的开支' : ''}。{rest.length > 0 && `还做完了${rest.slice(0, 2).map(r => `「${r.title}」`).join('、')}${rest.length > 2 ? `等 ${rest.length} 个` : ''}${C.sum(rest.map(r => r.rest || 0)) > 0 ? `，尾款 ${yen(C.sum(rest.map(r => r.rest || 0)))}` : ''}。`}{q.signed > 0 && `自动接了 ${q.signed} 张新单。`}{!end && P && Number.isFinite(left) ? `「${R.title}」还要约 ${Math.ceil(left)} 天。` : ''}</p>
+    {main && <ReceiptBody r={main} S={S} y={y} />}
+    {R.why === 'doom' && <p class="bad" id="skip-why">账户还欠 {y(-S.cash)}，到期没转正，公司就没了。接着快进不会再拦你。</p>}
+    <p>过去 {q.days} 天，现金一共 <b class={q.net < 0 ? 'bad' : 'good'}>{q.net < 0 ? '' : '+'}{y(q.net)}</b>{main && main.kind === 'order' ? '，已经减掉这段时间的开支' : ''}。{rest.length > 0 && `还做完了${rest.slice(0, 2).map(r => `「${r.title}」`).join('、')}${rest.length > 2 ? `等 ${rest.length} 个` : ''}${tail > 0 ? `，尾款 ${y(tail)}` : ''}。`}{q.signed > 0 && `自动接了 ${q.signed} 张新单。`}{!end && P && Number.isFinite(left) ? `「${R.title}」还要约 ${Math.ceil(left)} 天。` : ''}</p>
     <div class="row">{S.over ? null : end ? <>{room && <Btn id="skip-more" onClick={() => go('orders')}>看新订单</Btn>}<Btn kind="main grow" id="skip-go" icon="play" onClick={carryOn}>继续经营</Btn></> : <>{R.why === 'doom' || (P && chk.cash) ? <><Btn id="skip-resume" onClick={resumeSkip}>继续快进</Btn><Btn kind="danger grow" id="skip-money" icon="coin" onClick={() => go('crisis')}>先处理现金</Btn></> : <>{R.why === 'red' && <Btn id="skip-money" onClick={() => go('crisis')}>看账目</Btn>}{P && !chk.ok ? <Btn kind="main grow" id="skip-team" onClick={() => openTeam(P.id)}>去派人</Btn> : <Btn kind="main grow" id="skip-resume" icon="fast" onClick={resumeSkip}>继续快进</Btn>}</>}</>}</div></section>;
 }
 /** 第一单做完：这笔钱从哪来 */

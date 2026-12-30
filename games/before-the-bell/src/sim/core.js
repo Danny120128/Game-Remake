@@ -81,8 +81,9 @@ function mile(S, text) { S.stat.milestones.push({ day: S.day, text }); }
 
 export function makePerson(S, role, skill, more = {}) {
   let name;
-  const used = new Set([...S.staff, ...S.candidates].map(p => p.name));
-  do { name = D.nameAt(S.nameI++ % D.NAME_SPACE); } while (used.has(name));
+  // 后两个字也不重复：「周听雨」和「林听雨」坐一间办公室，看着像同一个人。旧存档里已有的名字不动
+  const near = [...S.staff, ...S.candidates].map(p => p.name), used = new Set(near), given = new Set(near.map(D.givenOf)); let tries = 0;
+  do { name = D.nameAt(S.nameI++ % D.NAME_SPACE); } while (used.has(name) || (given.has(D.givenOf(name)) && ++tries < 400));
   skill = clamp(skill, 12, 96);
   return {
     id: uid(S), name, role, skill, mood: 66, energy: 92, pay: D.marketPay(skill), look: Math.floor(rnd(S) * 1e6), boost: 0,
@@ -374,7 +375,7 @@ export function spawnOrder(S, { easy = false, tier = null, bonus = 1, from = '',
   const term = !easy && S.stat.delivered >= 2 && rnd(S) < 0.4 ? pick(S, ['rush', 'care', 'star']) : null;
   if (term === 'rush') { days = Math.max(10, Math.round(days * 0.78)); pay *= 1.28; } else if (term === 'care') pay *= 0.92; else if (term === 'star') pay *= 0.88;
   const jobs = K.jobs[t <= 1 ? 0 : t <= 3 ? 1 : 2], used = new Set([...S.orders, ...S.projects].map(x => x.title)), fresh = jobs.filter(j => !used.has(j));
-  const o = { id: uid(S), track, tier: t, title: pick(S, fresh.length ? fresh : jobs), client: from || pick(S, K.clients), needs, pay: Math.round(pay / 100) * 100, days, born: S.day, ttl: Math.round(range(S, 26, 38)), bonus: bonus > 1, term };
+  const title = pick(S, fresh.length ? fresh : jobs), o = { id: uid(S), track, tier: t, title, client: from || pick(S, K.clients[title]), needs, pay: Math.round(pay / 100) * 100, days, born: S.day, ttl: Math.round(range(S, 26, 38)), bonus: bonus > 1, term };
   S.orders.push(o); S.lastOrder = S.day; return o;
 }
 export const depositOf = o => Math.round(o.pay * 0.3 / 100) * 100;

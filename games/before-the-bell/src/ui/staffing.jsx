@@ -2,7 +2,7 @@ import { useMemo, useState } from 'preact/hooks';
 import * as C from '../sim/core.js';
 import * as D from '../sim/data.js';
 import { ui, set, act, waiting, jump, close, dropDraft, keepDraft } from './store.js';
-import { Icon, Face, Faces, Track, Btn, Stars, Run, yen, yuan, num, moodColor, energyColor } from './bits.jsx';
+import { Icon, Face, Faces, Track, Btn, Stars, Run, yens, gap, num, moodColor, energyColor } from './bits.jsx';
 import { Term, Why } from './panels.jsx';
 import { inView } from './team.jsx';
 import { CoachStaff } from './coach.jsx';
@@ -51,6 +51,7 @@ export function Staffing({ S, st }) {
   };
   const risky = st.kind === 'order' && any && late && fin && part.late > 0; // 会迟到的单：按钮换警示色，把代价写在上面
   const d = st.delta, dt = v => v == null ? '没人做' : Number.isFinite(v) ? `${Math.ceil(v)} 天` : '做不完';
+  const yen = yens(...(make ? [cost, ...(any && fin ? [quote.wages] : []), ...(plan ? [o.kind === 'update' ? plan.income : plan.i90, quote.total, ...(o.kind === 'update' ? [Math.max(0, plan.gain)] : [])] : []), ...gap(S, cost)] : [deposit, any && fin ? Math.max(0, pay - deposit) : o.pay - deposit, ...(any && fin ? [part.late, part.quality] : []), ...(P ? [P.paid] : [])]));
   return <div class="staffing">
     <div class="scrolly">
       <header class="row"><Track t={o.track} s={46} /><div class="grow"><h2>{o.title}</h2><p>{st.kind === 'order' ? `${o.client}，${D.TIERS[o.tier].name}` : make ? o.kind === 'update' ? '产品新版本' : `自家产品，${D.TRACKS[o.track].name}` : '调整阵容'}</p></div><button type="button" class="x" id="staff-close" aria-label="返回" onClick={() => { play('tap'); leave(); }}><Icon n="close" /></button></header>
@@ -77,6 +78,6 @@ export function Staffing({ S, st }) {
       {P && (ask ? <div class="card note" ref={inView}><p class="grow">{P.kind === 'order' ? `退回定金 ${yen(P.paid)}，口碑 −${C.dropRep(P)}。做过的部分作废。` : '已经投进去的钱不会退。'}</p><Btn onClick={() => setAsk(false)}>算了</Btn><Btn kind="danger" id="do-drop" onClick={() => { act(() => C.dropProject(S, P.id), 'drop'); dropDraft(st); st.touched = false; leave(); }}>{P.kind === 'order' ? '确定退单' : '确定停掉'}</Btn></div> : <button type="button" class="link" id="drop" onClick={() => setAsk(true)}>{P.kind === 'order' ? '退掉这张单' : '停掉这个项目'}</button>)}
     </div>
     <footer>{ui.coach === 1 && st.kind === 'order' && <CoachStaff who={crew.map(nm)} f={f} fin={fin} late={late} due={due} deposit={deposit} />}
-      {full ? <div class="row"><p class="grow">项目位满了（{C.parallel(S)} 个）。交付一个，或升级协作区。</p><Btn onClick={() => jump(o.title, 'gear', 'meet')}>看协作区</Btn></div> : <div class="row"><label class="switch"><input type="checkbox" id="staff-sprint" checked={st.sprint} onChange={() => { play('tap'); up({ sprint: !st.sprint, rec: st.rec, delta: null }); }} /><i /><span>冲刺<small>{any && gain.pct > 0 ? `快 ${gain.pct}%` : '快但累'}</small></span></label><div class="grow go">{cost > 0 && <Run S={S} once={cost} />}<Btn kind={risky ? 'danger wide' : 'main wide'} id="confirm-team" disabled={(!any && !P) || broke} onClick={done}>{P ? '就这样安排' : !any ? '先选人' : cost ? broke ? `现金不够，要 ${yen(cost)}` : `开工，现在付 ${yen(cost)}` : risky ? <span class="two"><b>会晚 {lateN} 天，少收 {yen(part.late)}，</b><b>仍然签约</b></span> : `签约，收 ${ui.coach ? yuan(deposit) : yen(deposit)} 定金`}</Btn></div></div>}</footer>
+      {full ? <div class="row"><p class="grow">项目位满了（{C.parallel(S)} 个）。交付一个，或升级协作区。</p><Btn onClick={() => jump(o.title, 'gear', 'meet')}>看协作区</Btn></div> : <div class="row"><label class="switch"><input type="checkbox" id="staff-sprint" checked={st.sprint} onChange={() => { play('tap'); up({ sprint: !st.sprint, rec: st.rec, delta: null }); }} /><i /><span>冲刺<small>{any && gain.pct > 0 ? `快 ${gain.pct}%` : '快但累'}</small></span></label><div class="grow go">{cost > 0 && <Run S={S} once={cost} y={yen} />}<Btn kind={risky ? 'danger wide' : 'main wide'} id="confirm-team" disabled={(!any && !P) || broke} onClick={done}>{P ? '就这样安排' : !any ? '先选人' : cost ? broke ? `现金不够，要 ${yen(cost)}` : `开工，现在付 ${yen(cost)}` : risky ? <span class="two"><b>会晚 {lateN} 天，少收 {yen(part.late)}，</b><b>仍然签约</b></span> : `签约，收 ${yen(deposit)} 定金`}</Btn></div></div>}</footer>
   </div>;
 }

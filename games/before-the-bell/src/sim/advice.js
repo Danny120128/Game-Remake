@@ -7,7 +7,7 @@
 //   5. 手上一个项目都没有、又有单能按期做，这条一直挂到开始接单为止，不受上面的安静规则影响。
 import * as D from './data.js';
 import * as C from './core.js';
-import { wan } from './director.js';
+import { wan, wanOf } from './director.js';
 
 export const QUIET = 30, GAP = 6, STAY = 14, STAY_MS = 20000, IDLE_REST = 10;
 
@@ -67,7 +67,7 @@ export function pace(S, n, now = performance.now()) {
 function* risks(S) {
   const idle = C.freeStaff(S).filter(p => !p.rest), bad = (id, text, act, more) => ({ id, tone: 'bad', text, act, ...more });
   const r = rescue(S);
-  if (r && S.redSince != null) yield bad('red', `${r.days} 天后清算，账上缺 ${wan(r.owe)}`, 'crisis', { sub: r.fund ? '融资条件已经齐了' : `期限前最多还能进约 ${wan(r.due + r.deposit)}` });
+  if (r && S.redSince != null) { const wan = wanOf(r.owe, r.due + r.deposit); yield bad('red', `${r.days} 天后清算，账上缺 ${wan(r.owe)}`, 'crisis', { sub: r.fund ? '融资条件已经齐了' : `期限前最多还能进约 ${wan(r.due + r.deposit)}` }); }
   else if (S.cash >= 0 && S.cash < C.monthly(S).fixed * 1.6) { const z = C.outlook(S, 45).pts.find(p => p[1] < 0); if (z) yield bad('thin', `照现在的开支，约 ${Math.max(1, Math.ceil(z[0]))} 天后现金见底`, 'crisis'); }
   const empty = S.projects.find(p => !p.team.length); if (empty) yield bad('empty', `「${empty.title}」没人在做`, 'project', { project: empty.id });
   for (const P of S.projects) if (P.due && P.team.length) {

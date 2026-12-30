@@ -3,7 +3,7 @@ import { useMemo, useEffect, useRef } from 'preact/hooks';
 import * as C from '../sim/core.js';
 import * as D from '../sim/data.js';
 import { ui, set, act, go, jump, carryOn, openOrder, openTeam, frozen, hireFor, startSkip, K } from './store.js';
-import { Icon, Faces, Track, Meter, Needs, Spark, Btn, Sec, Seg, Sum, Help, Fold, yen, yuan, signed, num, dayText } from './bits.jsx';
+import { Icon, Faces, Track, Meter, Needs, Spark, Btn, Sec, Seg, Sum, Help, Fold, yen, yens, exact, signed, num, dayText } from './bits.jsx';
 import { CoachList, CoachDoing } from './coach.jsx';
 import { BASE, SEM } from '../design.js';
 import { play } from '../../../../shared/sound.js';
@@ -34,6 +34,7 @@ export function ProjectCard({ P, S, at }) {
   useEffect(() => { if (at && ref.current && !ui.coach) ref.current.scrollIntoView({ block: 'nearest' }); }, [at]);
   const left = P.due ? Math.ceil(P.due - S.day) : null, late = P.due && S.day + f.days > P.due + 0.4, end = Number.isFinite(f.days) ? S.day + f.days : S.day;
   const rest = P.kind === 'order' ? Math.max(0, C.payTotal(S, P, f.q, end) - P.paid) : 0;
+  const yen = yens(P.paid || 0, rest);
   return <article class={`card ${at ? 'hot' : ''}`} id={`project-${P.id}`} ref={ref}>
     <div class="row"><Track t={P.track} /><div class="grow"><h4>{P.title} <Term t={P.term} /></h4><p>{P.kind === 'order' ? `${P.client}，定金已收 ${yen(P.paid)}，做完再收约 ${yen(rest)}` : P.kind === 'update' ? '产品新版本' : '自家产品'}</p></div><strong class="pct">{Math.floor(C.progress(P.needs) * 100)}<small>%</small></strong></div>
     <Needs needs={P.needs} h={18} text />
@@ -45,14 +46,16 @@ export function ProjectCard({ P, S, at }) {
 }
 
 /* ---------- 交付小结：这笔钱从哪来 ---------- */
-export function ReceiptBody({ r, S }) {
+/** 小结里出现的几个金额，要用同一种写法 */
+export const sumOf = r => r.kind === 'order' ? [r.deposit, r.rest, r.total, r.q ? r.price : 0] : [];
+export function ReceiptBody({ r, S, y: show }) {
   if (r.kind === 'product') return <p>上线时有 {num(r.users)} 个用户，品质 {r.q}。从现在起，他们每月都会付钱。</p>;
   if (r.kind === 'update') return <p>更新到第 {r.ver} 版，品质 {r.was} → {r.q}，新鲜度回满。</p>;
-  const goal = C.goals(S).find(g => g.k === 'done');
-  return <><Sum parts={[['签约时的定金', r.deposit], ['做完的尾款', r.rest]]} total={r.total} label="这单一共" />
-    <p class="cap">{r.q ? `标价 ${yuan(r.price)}，品质 ${r.q}，${r.qm >= 1 ? `多拿 ${Math.round((r.qm - 1) * 100)}%` : `少拿 ${Math.round((1 - r.qm) * 100)}%`}。` : ''}{r.onTime ? '准时交付，' : `晚了 ${r.late} 天，扣掉 ${Math.round(r.cut * 100)}%，`}口碑 {r.rep >= 0 ? '+' : '−'}{Math.abs(r.rep).toFixed(1)}。{goal && S.stage === 0 && r.nth <= goal.need ? `离天使轮：交付 ${r.nth} / ${goal.need}。` : ''}</p></>;
+  const goal = C.goals(S).find(g => g.k === 'done'), y = show || exact(...sumOf(r));
+  return <><Sum parts={[['签约时的定金', r.deposit], ['做完的尾款', r.rest]]} total={r.total} label="这单一共" y={y} />
+    <p class="cap">{r.q ? `标价 ${y(r.price)}，品质 ${r.q}，${r.qm >= 1 ? `多拿 ${Math.round((r.qm - 1) * 100)}%` : `少拿 ${Math.round((1 - r.qm) * 100)}%`}。` : ''}{r.onTime ? '准时交付，' : `晚了 ${r.late} 天，扣掉 ${Math.round(r.cut * 100)}%，`}口碑 {r.rep >= 0 ? '+' : '−'}{Math.abs(r.rep).toFixed(1)}。{goal && S.stage === 0 && r.nth <= goal.need ? `离天使轮：交付 ${r.nth} / ${goal.need}。` : ''}</p></>;
 }
-const Receipts = ({ S }) => S.receipts.length > 0 && <Sec title="最近做完的" id="receipts">{S.receipts.slice(0, 6).map(r => <details class="card receipt" key={r.id}><summary><Track t={r.track} s={30} /><span class="grow"><b>{r.title}</b><small>{dayText(r.day)}</small></span><strong>{r.kind === 'order' ? yen(r.total) : r.kind === 'product' ? '上线' : `第 ${r.ver} 版`}</strong><Icon n="right" s={16} /></summary><ReceiptBody r={r} S={S} /></details>)}</Sec>;
+const Receipts = ({ S }) => S.receipts.length > 0 && <Sec title="最近做完的" id="receipts">{S.receipts.slice(0, 6).map(r => <details class="card receipt" key={r.id}><summary><Track t={r.track} s={30} /><span class="grow"><b>{r.title}</b><small>{dayText(r.day)}</small></span><strong>{r.kind === 'order' ? exact(...sumOf(r))(r.total) : r.kind === 'product' ? '上线' : `第 ${r.ver} 版`}</strong><Icon n="right" s={16} /></summary><ReceiptBody r={r} S={S} /></details>)}</Sec>;
 
 /* ---------- 接单 ---------- */
 const dayN = d => Math.max(1, Math.ceil(d)), names = a => a.length > 2 ? `「${a[0]}」等 ${a.length} 个项目` : a.map(t => `「${t}」`).join('和') + (a.length > 1 ? '都' : '');
