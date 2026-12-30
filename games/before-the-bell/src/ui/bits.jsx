@@ -4,12 +4,14 @@ import { ICONS } from '../icons.js';
 import { ROLES, levelOf } from '../sim/data.js';
 import { lookOf, outfitOf, mix } from '../looks.js';
 import { BASE, BRAND, SEM } from '../design.js';
-import { wan } from '../sim/director.js';
-export { wan };
+import { wan, wanOf } from '../sim/director.js';
+export { wan, wanOf };
 
 export const yen = v => (v < 0 ? '−¥' : '¥') + wan(Math.abs(v));
 /** 首单这样的小数目要精确到元，玩家才对得上账 */
 export const yuan = v => (v < 0 ? '−¥' : '¥') + Math.abs(Math.round(v)).toLocaleString('en-US');
+/** 同一张卡片里的几个金额共用一种写法：const y = yens(甲, 乙)，再用 y(甲)、y(乙) */
+export const yens = (...vals) => { const w = wanOf(...vals); return v => (v < 0 ? '−¥' : '¥') + w(Math.abs(v)); };
 export const signed = v => (v < 0 ? '−¥' : '+¥') + wan(Math.abs(v));
 export const num = v => v >= 1e4 ? `${+(v / 1e4).toFixed(v >= 1e5 ? 1 : 2)} 万` : String(Math.round(v));
 export const dateOf = d => { const n = Math.floor(d); return { y: Math.floor(n / 360) + 1, m: Math.floor(n % 360 / 30) + 1, d: n % 30 + 1 }; };
@@ -21,22 +23,22 @@ export const Icon = ({ n, s = 20, w = 2, c }) => <svg class="ic" viewBox="0 0 24
 const BACK = { // 画在脸后面的头发
   1: h => <path d="M10.500 23c0-15 27-15 27 0v9c0 3-3 4.500-6 4.500h-15c-3 0-6-1.500-6-4.500z" fill={h} />,
   3: h => <path d="M10 22c0-14 28-14 28 0v19c-3 2-7 2-9 0H19c-2 2-6 2-9 0z" fill={h} />,
-  8: h => <><path d="M34 12c8 1 9 9 7 21-3-1-5-4-5-8z" fill={h} /><circle cx="35" cy="14" r="3" fill={mix(h, '#FFFFFF', 0.25)} /></>,
+  8: (h, tie) => <><path d="M34 12c8 1 9 9 7 21-3-1-5-4-5-8z" fill={h} /><circle cx="35" cy="14" r="3" fill={tie} /></>,
   9: h => <path d="M11 23c0-15 26-15 26 0 0 5-1 8-3 10H14c-2-2-3-5-3-10z" fill={h} />,
-  2: h => <circle cx="24" cy="6.800" r="5.200" fill={h} />,
+  2: (h, tie) => <><circle cx="24" cy="5.600" r="5" fill={h} /><path d="M20.800 9.800h6.400" stroke={tie} stroke-width="2.400" stroke-linecap="round" /></>,
   10: h => <path d="M11 24c0-14 26-14 26 0v7c0 3-2 4-4 4H15c-2 0-4-1-4-4z" fill={h} />,
 };
 const FRONT = { // 刘海和头顶
-  0: h => <path d="M12.500 23C11 7 37 7 35.500 22c-2-4-5-6-8-6.500-4 3-9 3.500-12 3-1.500 1-2.500 2.500-3 4.500z" fill={h} />,
-  1: h => <path d="M12 23.500C11 6 37 6 36 23.500c-1-4-3-6-5-7-4 2-10 2.500-14 1-2.500 1-4 3-5 6z" fill={h} />,
-  2: h => <path d="M12.500 22C12 7 36 7 35.500 22c-4-6-8-7.500-11.500-7.500S16.500 16 12.500 22z" fill={h} />,
-  3: h => <path d="M12 24C11 6 37 6 36 24c-1-5-3.500-8-8-9.500-3 4-10 6-13 6-1.500 1-2.500 2-3 3.500z" fill={h} />,
+  0: h => <path d="M12.500 23C11 3.500 37 3.500 35.500 22c-2-4-5-6-8-6.500-4 3-9 3.500-12 3-1.500 1-2.500 2.500-3 4.500z" fill={h} />,
+  1: h => <path d="M12 23.500C11 3 37 3 36 23.500c-1-4-3-6-5-7-4 2-10 2.500-14 1-2.500 1-4 3-5 6z" fill={h} />,
+  2: h => <path d="M12.500 22C12 4 36 4 35.500 22c-4-6-8-7.500-11.500-7.500S16.500 16 12.500 22z" fill={h} />,
+  3: h => <path d="M12 24C11 3 37 3 36 24c-1-5-3.500-8-8-9.500-3 4-10 6-13 6-1.500 1-2.500 2-3 3.500z" fill={h} />,
   4: h => <path d="M12.500 22c-2-4 0-9 3-10 0-3 5-5 8-3 3-2.500 8-1 8.500 2 4 1 5 6 3.500 11-1-3-2.500-5-4-6-2 1.500-4 1-5.500 0-2 2-5 2-6.500.500-2 1-5.500 2.500-7 5.500z" fill={h} />,
-  6: h => <path d="M12.800 21C12.500 8.500 35.500 8.500 35.200 21c-2-4-5-5.500-11.200-5.500S14.800 17 12.800 21z" fill={h} opacity=".88" />,
+  6: h => <path d="M12.700 21C12.300 6 35.700 6 35.300 21c-2-4-5-5.500-11.200-5.500S14.800 17 12.800 21z" fill={h} opacity=".88" />,
   7: h => <g fill={h}>{[[14, 17, 4], [17, 12.500, 4.200], [22, 10, 4.400], [27, 10.200, 4.400], [31.500, 13, 4.200], [34, 17.500, 3.800], [24, 14, 5]].map(([x, y, r], i) => <circle key={i} cx={x} cy={y} r={r} />)}</g>,
-  8: h => <path d="M12.500 22C12 7 36 7 35.500 22c-3-5-6-7.500-9-8-3 3-9 4-14 8z" fill={h} />,
-  9: h => <path d="M12 24C11 7 37 7 36 24c0-3-1.500-6-3-7.500-5 2-13 2-18 0-1.500 1.500-3 4.500-3 7.500z" fill={h} />,
-  11: h => <path d="M12.800 21C12 8 34 5 35.600 20c-1.500-3-3.600-5-7-5.600-5-.8-11 .6-15.800 6.600z" fill={h} />,
+  8: h => <path d="M12.500 22C12 4 36 4 35.500 22c-3-5-6-7.500-9-8-3 3-9 4-14 8z" fill={h} />,
+  9: h => <path d="M12 24C11 3 37 3 36 24c0-3-1.500-6-3-7.500-5 2-13 2-18 0-1.500 1.500-3 4.500-3 7.500z" fill={h} />,
+  11: h => <path d="M12.700 21C12 5 34 2 35.600 20c-1.500-3-3.600-5-7-5.600-5-.8-11 .6-15.800 6.600z" fill={h} />,
 };
 const COLLAR = {
   dev: o => <><path d="M14.500 38.500c1-5 18-5 19 0-2 4-17 4-19 0z" fill={o.trim} /><path d="M21 41v5M27 41v5" stroke="#fff" stroke-width="1.200" stroke-linecap="round" /></>,
@@ -47,7 +49,7 @@ const COLLAR = {
 export function Face({ p, s = 44 }) {
   const L = lookOf(p.look), role = ROLES[p.role], o = outfitOf(p.role, L.tone, p.founder), h = L.hair, st = L.style, cap = st === 5, beret = st === 10;
   return <svg class="face" viewBox="0 0 48 48" width={s} height={s} aria-hidden="true">
-    <rect width="48" height="48" fill={role.soft} />{BACK[st] && BACK[st](h)}
+    <rect width="48" height="48" fill={role.soft} />{BACK[st] && BACK[st](h, p.founder ? BRAND.main : o.trim)}
     <path d="M7 49c0-8 5-12.500 17-12.500S41 41 41 49z" fill={o.main} />{p.founder && <path d="M18 37h12l-2 12h-8z" fill={o.inner} />}
     <path d="M20.500 31h7v6c-1.500 2-5.500 2-7 0z" fill={mix(L.skin, '#A05A3C', 0.18)} />{(COLLAR[p.role])(o)}
     {p.founder && <circle cx="34" cy="43" r="1.900" fill={BRAND.main} />}
@@ -57,7 +59,7 @@ export function Face({ p, s = 44 }) {
     <ellipse cx="19.700" cy="23.800" rx="1.350" ry="1.750" fill="#26222E" /><ellipse cx="28.300" cy="23.800" rx="1.350" ry="1.750" fill="#26222E" />
     <path d="M18 20.600c1-.700 2.400-.700 3.300-.200M26.700 20.400c1-.500 2.400-.500 3.300.2" stroke={mix(h, '#000000', 0.1)} stroke-width="1.100" stroke-linecap="round" fill="none" />
     <path d="M21.800 29.200c1.300 1.200 3.100 1.200 4.400 0" stroke="#A3523F" stroke-width="1.200" stroke-linecap="round" fill="none" />
-    {cap ? <><path d="M12.500 18.500C13 6 35 6 35.500 18.500z" fill={o.trim} /><path d="M12 17.500h20c4 0 8 1 9 3.200-9-1.200-20-1.200-29 0z" fill={mix(o.trim, '#000000', 0.12)} /><path d="M12.700 20h2.600v4h-2.200zM35.300 20h-2.600v4h2.200z" fill={h} /></>
+    {cap ? <><path d="M12.500 18.500C13 6 35 6 35.500 18.500z" fill={o.trim} /><path d="M9.500 19.600c4-4 25-4 29 0-5 1.800-24 1.800-29 0z" fill={mix(o.trim, '#000000', 0.12)} /><path d="M12.700 20h2.600v4h-2.200zM35.300 20h-2.600v4h2.200z" fill={h} /></>
       : beret ? <><path d="M12.300 23c0-5 3-7 5-7.500h13c2.500.5 5 3 5.400 7.500-2-3-4-4.500-6-5-4 1.500-10 1.500-13 .5-2 .5-3.500 2-4.400 4.500z" fill={h} /><path d="M10.500 14c-1-7 9-10 16-9 8 1 12 6 9.500 9-3 2.500-22 3-25.500 0z" fill={o.trim} /><path d="M25 5.500l1-2.500" stroke={o.trim} stroke-width="1.600" stroke-linecap="round" /></> : (FRONT[st] || FRONT[0])(h)}
     {L.glasses && <g fill="rgba(255,255,255,.22)" stroke="#2A2F3C" stroke-width="1.200"><circle cx="19.700" cy="24" r="3.700" /><circle cx="28.300" cy="24" r="3.700" /><path d="M23.400 23.600h1.200" /></g>}
     {L.phones && <path d="M15.500 37c1.500 3.500 15.500 3.500 17 0" fill="none" stroke="#EDEEF1" stroke-width="2.600" stroke-linecap="round" />}
@@ -82,13 +84,17 @@ export function useWidth() { const r = useRef(null), [w, set] = useState(320); u
 export const Btn = ({ kind = '', icon, children, ...p }) => <button type="button" class={`btn ${kind}`} {...p}>{icon && <Icon n={icon} s={18} />}<span>{children}</span></button>;
 export const Sec = ({ title, right, children, id }) => <section class="sec" id={id}><header><h3>{title}</h3>{right != null && <span>{right}</span>}</header>{children}</section>;
 /** 花钱之前先看：现金还能撑多久，花完变成多久 */
-export function Run({ S, once = 0, per = 0, plain }) { if (once > 0 && S.cash < once) return <span class="run bad"><Icon n="clock" s={14} w={2.4} />现金有 {yen(S.cash)}，还差 {yen(once - S.cash)}</span>; const a = C.runway(S), b = C.runwayAfter(S, once, per), k = b < 3 ? 'bad' : b < 6 ? 'warn' : '', x = months(a), y = months(b); return <span class={`run ${k} ${plain ? 'plain' : ''}`}><Icon n="clock" s={14} w={2.4} />现金能撑 {x === y ? <b>{y}</b> : <>{x} → <b>{y}</b></>}</span>; }
+/** 要逐笔对得上的账：十万以内写到元，再大才用「万」 */
+export const exact = (...vals) => Math.max(...vals.map(v => Math.abs(v || 0))) < 1e5 ? yuan : yens(...vals);
+/** 现金不够付这一笔时，卡片里会多出「现金有、还差」两个数；算同一种写法时要带上 */
+export const gap = (S, once) => once > S.cash ? [S.cash, once - S.cash] : [];
+export function Run({ S, once = 0, per = 0, plain, y: show }) { if (once > 0 && S.cash < once) { const yen = show || yens(...gap(S, once)); return <span class="run bad"><Icon n="clock" s={14} w={2.4} />现金有 {yen(S.cash)}，还差 {yen(once - S.cash)}</span>; } const a = C.runway(S), b = C.runwayAfter(S, once, per), k = b < 3 ? 'bad' : b < 6 ? 'warn' : '', x = months(a), y = months(b); return <span class={`run ${k} ${plain ? 'plain' : ''}`}><Icon n="clock" s={14} w={2.4} />现金能撑 {x === y ? <b>{y}</b> : <>{x} → <b>{y}</b></>}</span>; }
 /** 折起来的一节：标题和一句结论一直看得见，细节点开才有。at 让外面的链接能直接打开它 */
 export function Fold({ id, title, right, open, children }) { const r = useRef(null); useEffect(() => { if (open && r.current) { r.current.open = true; r.current.scrollIntoView({ block: 'start', behavior: 'auto' }); } }, [open]); return <details class="fold" id={id} ref={r}><summary><h3>{title}</h3><span>{right}</span><Icon n="right" s={16} w={2.6} /></summary><div class="inside">{children}</div></details>; }
 /** 几个选项并排，选中一个 */
 export const Seg = ({ items, now, on }) => <div class="seg" role="tablist">{items.map(([k, t, n]) => <button type="button" role="tab" id={`seg-${k}`} key={k} aria-selected={now === k} onClick={() => on(k)}>{t}{n != null && <small>{n}</small>}</button>)}</div>;
 /** 一条横排的算式：定金 + 尾款 = 合计 */
-export const Sum = ({ parts, total, label = '合计', yen: y = total < 1e5 ? yuan : yen }) => <div class="sumline">{parts.map(([t, v], i) => <span key={t}>{i > 0 && <i>+</i>}<b>{y(v)}</b><small>{t}</small></span>)}<span class="tot"><i>=</i><b>{y(total)}</b><small>{label}</small></span></div>;
+export const Sum = ({ parts, total, label = '合计', y = exact(total, ...parts.map(p => p[1])) }) => <div class="sumline">{parts.map(([t, v], i) => <span key={t}>{i > 0 && <i>+</i>}<b>{y(v)}</b><small>{t}</small></span>)}<span class="tot"><i>=</i><b>{y(total)}</b><small>{label}</small></span></div>;
 /** 点开才看的解释 */
 export const Help = ({ q, children }) => <details class="help"><summary><span class="q">?</span>{q}</summary><div>{children}</div></details>;
 

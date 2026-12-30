@@ -23,8 +23,8 @@ const scarce = S => D.ROLE_KEYS.slice().sort((a, b) => S.staff.filter(p => p.rol
 export function follow(S) {
   const n = A.nextStep(S); if (!n) return false; const crew = P => [...C.freeStaff(S), ...P.team.map(i => C.person(S, i))].filter(p => !(p.away > 0));
   const ok = ({ fund: () => C.advance(S, 0), gate: () => C.passGate(S, 0), ipo: () => C.goPublic(S), team: () => C.raiseAll(S), company: () => false, orders: () => !saving(S) && signBest(S), lab: () => newProduct(S),
-    money: () => (S.stage < 3 && C.stageReady(S) ? C.advance(S, 0) : S.projects.length < C.parallel(S) && signBest(S)),
-    order: () => { const o = S.orders.find(o => o.id === n.order), w = C.whyNot(S, o); return w.kind === 'hire' && hireOne(S, w.role); },
+    crisis: () => (S.stage < 3 && C.stageReady(S) ? C.advance(S, 0) : S.projects.length < C.parallel(S) && signBest(S)),
+    order: () => { const o = S.orders.find(o => o.id === n.order), w = C.whyOf(S, o); return w.kind === 'hire' && hireOne(S, w.role); },
     products: () => { const p = S.products.find(p => p.fresh < 0.62 && !S.projects.some(x => x.product === p.id)); if (!p) return false; const j = C.productJob(S, p.track, p); return !!C.startProduct(S, j, C.recommend(S, j).ids); },
     gear: () => C.upgradeGear(S, n.gear),
     project: () => { const P = S.projects.find(p => p.id === n.project), ids = C.recommend(S, P, { pool: crew(P), limit: P.due ? Math.max(1, (P.due - S.day) * 0.85) : null }).ids, was = P.team.join(); C.setTeam(S, P.id, ids); if (P.due && S.day + C.forecast(S, P, P.team, false).days > P.due) P.sprint = true; return P.team.join() !== was || P.sprint; },
@@ -43,7 +43,7 @@ function chase(S) {
   if (has('patent') && !C.filingWait(S) && S.cash > C.filingCost(S) + fixed * 2) return C.filePatent(S);
   if (has('users') || has('share')) for (const p of S.products) { const a = C.adPlan(S, p); if (!C.adOn(S, p) && a.gain > a.cost && S.cash > a.cost + fixed * 3) return C.startAd(S, p.id); }
   if (has('senior') && rich(4)) { const p = S.staff.filter(p => D.levelOf(p.skill) < 4 && !p.away && !C.projectOf(S, p.id)).sort((a, b) => b.skill - a.skill)[0]; if (p) return C.train(S, p.id); }
-  if (rich(6)) for (const k of D.GEAR_KEYS) { const L = D.GEAR[k].levels[S.gear[k] + 1]; if (L && S.cash > L.up * 2.5 + fixed * 3) return C.upgradeGear(S, k); }
+  if (rich(6)) for (const k of D.GEAR_KEYS) { const L = !C.gearLock(S, k) && D.GEAR[k].levels[S.gear[k] + 1]; if (L && S.cash > L.up * 2.5 + fixed * 3) return C.upgradeGear(S, k); }
   if (has('mood')) return S.perk < 3 ? C.setPerk(S, S.perk + 1) : C.party(S);
   return false;
 }

@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import * as C from '../sim/core.js';
 import * as D from '../sim/data.js';
 import { ui, set, act, jump, go, openProduct } from './store.js';
-import { Icon, Track, Meter, Stars, Btn, Sec, Seg, Run, Faces, UsersChart, yen, num } from './bits.jsx';
+import { Icon, Track, Meter, Stars, Btn, Sec, Seg, Run, Faces, UsersChart, yen, yens, gap, num } from './bits.jsx';
 import { ProjectCard } from './panels.jsx';
 import { BASE, BRAND, ROLE, SEM } from '../design.js';
 import { play } from '../../../../shared/sound.js';
@@ -35,6 +35,7 @@ function Live({ S }) {
 function ProductCard({ S, p, cap, total }) {
   const k = [p.id, ui.rev, Math.floor(S.day)], [ask, setAsk] = useState(false), upg = S.projects.find(x => x.product === p.id), inc = C.productIncome(S, p), want = C.demand(S, p), on = C.adOn(S, p), ad = C.adPlan(S, p), fact = C.productFact(S, p);
   const q = useMemo(() => { if (upg) return null; const j = C.productJob(S, p.track, p), r = C.recommend(S, j); return { r, ...C.productQuote(S, j, r.ids) }; }, k);
+  const yen = yens(inc, ...(q ? [q.fee, ...(q.plan && q.r.ids.length ? [Math.max(0, q.plan.gain)] : [])] : []), ...(on || ad.room < 0.05 ? [] : [ad.cost, ad.gain]));
   return <article class="card product" id={`product-${p.id}`}>
     <div class="row"><Track t={p.track} /><div class="grow"><h4>{p.name} <small>第 {p.ver} 版</small></h4><p>{D.TRACKS[p.track].name}</p></div></div>
     <div class="facts"><div><b>{num(p.users)}</b><small>人在用</small></div><div><b>{yen(inc)}</b><small>每月收入</small></div><div><Trend v={C.trend(S, p)} /></div></div>
@@ -61,7 +62,7 @@ function Lab({ S, making, n, slots, patent }) {
     {making.map(P => <ProjectCard key={P.id} P={P} S={S} />)}
     {room > 0 ? <Sec title="做一款新产品" right={`还能做 ${room} 款`}>
       <p class="cap">{full ? `${C.parallel(S)} 个项目位都用上了，要等一个交付，或升级协作区。` : free ? `按现在空着的 ${free} 个人估算。` : '现在没有人空着，等有人交付再来看工期。'}</p>
-      {plans.map(({ t, j, r, q }) => { const ok = q.plan && r.days <= 90; return <button type="button" class="card newp" id={`new-${t}`} key={t} onClick={() => openProduct(t)}><div class="row"><Track t={t} s={38} /><div class="grow"><h4>{j.title}</h4><p>{D.TRACKS[t].name}{S.products.some(p => p.track === t) ? '，这条赛道已有一款' : ''}</p></div><strong class="pay">{yen(q.fee)}<small>现在付，开发费</small></strong></div>
+      {plans.map(({ t, j, r, q }) => { const ok = q.plan && r.days <= 90, yen = yens(q.fee, ...(ok ? [q.total, q.plan.i90] : [])); return <button type="button" class="card newp" id={`new-${t}`} key={t} onClick={() => openProduct(t)}><div class="row"><Track t={t} s={38} /><div class="grow"><h4>{j.title}</h4><p>{D.TRACKS[t].name}{S.products.some(p => p.track === t) ? '，这条赛道已有一款' : ''}</p></div><strong class="pay">{yen(q.fee)}<small>现在付，开发费</small></strong></div>
         {ok ? <><div class="row who2"><Faces people={r.ids.map(i => C.person(S, i)).filter(Boolean)} s={28} /><p class="grow">约 {Math.ceil(q.f.days)} 天做完。加上这段时间的工资，总成本约 {yen(q.total)}</p></div><Meter v={q.plan.i90} max={top} c={BRAND.main} h={8} /><p>上线 3 个月时，估计 {num(q.plan.u90)} 人用、每月收 {yen(q.plan.i90)}，{back(q.plan.back)}{q.plan.back <= 12 ? '收回总成本' : ''}。</p></> : <p>{free ? '空着的人 90 天内做不出来，等人手多一点。' : '没有人空着。'}</p>}</button>; })}
       <p class="cap">收入和回本都是按现在的行情推的，不保证。市场大的单价低，单价高的市场小。</p></Sec>
       : slots < 3 && <p class="empty">{`进入 ${D.STAGES[S.stage + 1].name}阶段后，可以多做一款产品。`}</p>}
@@ -74,5 +75,5 @@ function Patents({ S, hot }) {
   useEffect(() => { if (hot && ref.current) ref.current.scrollIntoView({ block: 'center', behavior: ui.calm ? 'auto' : 'smooth' }); }, [hot]);
   return <Sec title="专利" right={`${S.patents} 项，产品单价 +${Math.min(30, S.patents * 2)}%`}><article class={`card ${hot ? 'hot' : ''}`} id="patents" ref={ref}><div class="stats"><div><span>下一项</span><Meter v={S.research} max={need} c={ROLE.algo.main} h={12} /><b class="w">{Math.floor(Math.min(1, S.research / need) * 100)}%</b></div></div>
     <p>{lab.length ? `${lab.length} 位算法同事，做项目或「攒专利」时进度都会走。` : '还没有算法同事，专利只能靠花钱申请。'}请事务所集中申请，一次往前推 {Math.round(D.FILING.boost * 100)}%，专利越多越贵。</p>
-    <div class="row pays"><Run S={S} once={c} /><Btn icon="medal" id="do-patent" disabled={wait > 0 || S.cash < c} onClick={() => act(C.filePatent, 'sign')}>{wait > 0 ? `${wait} 天后可以再请` : `集中申请，${yen(c)}`}</Btn></div></article></Sec>;
+    <div class="row pays"><Run S={S} once={c} y={yens(c, ...gap(S, c))} /><Btn icon="medal" id="do-patent" disabled={wait > 0 || S.cash < c} onClick={() => act(C.filePatent, 'sign')}>{wait > 0 ? `${wait} 天后可以再请` : `集中申请，${yens(c, ...gap(S, c))(c)}`}</Btn></div></article></Sec>;
 }

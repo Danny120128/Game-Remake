@@ -6,7 +6,7 @@
 // 5. 没发生过的事优先，文案轮着用；目标两个月没动静时，优先来一次帮忙的事。
 import * as D from './data.js';
 import * as C from './core.js';
-import { EVENTS } from './events.js';
+import { EVENTS, rookiePay } from './events.js';
 export { EVENTS };
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -37,14 +37,23 @@ export function maybeEvent(S) {
 
 export function eventView(S) {
   const e = S.event; if (!e) return null;
-  const E = EVENTS[e.id], T = E.text;
-  return { ...e, kind: E.kind, title: E.title, text: T[Math.max(0, (e.n || 1) - 1) % T.length](S, e), options: E.options(S, e).map(o => ({ ...o, hints: hintsOf(S, o.fx) })) };
+  const E = EVENTS[e.id], T = E.text, opts = E.options(S, e), w = wanOf(...opts.flatMap(o => o.fx.flatMap(f => f.k === 'pay' ? [f.to, (C.person(S, f.who) || {}).pay || 0] : MONEY.has(f.k) ? [f.v] : [])));
+  return { ...e, kind: E.kind, title: typeof E.title === 'function' ? E.title(S, e) : E.title, text: T[Math.max(0, (e.n || 1) - 1) % T.length](S, e), options: opts.map(o => ({ ...o, hints: hintsOf(S, o.fx, w) })) };
 }
-export const hintsOf = (S, fx) => fx.map(f => hint(S, f)).filter(Boolean);
+const MONEY = new Set(['cash', 'debt', 'contract', 'advance']);
+export const hintsOf = (S, fx, w = wan) => fx.map(f => hint(S, f, w)).filter(Boolean);
 
 export const wan = v => { const a = Math.abs(v), s = v < 0 ? '−' : ''; return a >= 1e8 ? `${s}${(a / 1e8).toFixed(2)} 亿` : a >= 1e4 ? `${s}${+(a / 1e4).toFixed(a >= 1e6 ? 0 : 1)} 万` : `${s}${Math.round(a)}`; };
+/** 放在同一行、同一张卡片里的几个金额，用同一种写法：都写全数，或者都用「万」 */
+export const wanOf = (...vals) => {
+  const a = vals.map(v => Math.abs(Math.round(v || 0))).filter(Boolean), hi = Math.max(0, ...a), lo = Math.min(...a), neg = v => v < 0 ? '−' : '';
+  if (hi >= 1e8 && lo < 1e8 && lo >= 1e7) return v => `${neg(v)}${(Math.abs(v) / 1e8).toFixed(2)} 亿`;
+  if (hi < 1e4 || lo >= 1e4) return wan;
+  if (hi < 1e5) return v => `${neg(v)}${Math.abs(Math.round(v)).toLocaleString('en-US')}`;
+  return v => { const x = Math.abs(v); return x >= 1e4 || x < 50 ? wan(v) : `${neg(v)}${+(x / 1e4).toFixed(2)} 万`; };
+};
 const sg = v => (v > 0 ? '+' : '−') + Math.abs(v), pc = v => `${v > 0 ? '+' : '−'}${Math.round(Math.abs(v) * 100)}%`;
-function hint(S, f) {
+function hint(S, f, wan) {
   const nm = f.who ? (C.person(S, f.who) || {}).name : '', good = f.v > 0, tn = f.track ? D.TRACKS[f.track].name : '最热赛道', pn = f.ref ? (S.products.find(p => p.id === f.ref) || {}).name : '';
   switch (f.k) {
     case 'cash': return { text: `现金 ${f.v > 0 ? '+' : ''}${wan(f.v)}`, good };
@@ -106,7 +115,7 @@ export function applyFx(S, f) {
     case 'party': S.partyUntil = S.day + f.v; break;
     case 'flag': (S.flags ||= {})[f.f] = { day: S.day, who: f.who }; break;
     case 'unflag': if (S.flags) delete S.flags[f.f]; break;
-    case 'join': { if (C.seatsFree(S) <= 0) break; const c = C.makePerson(S, f.role, f.skill, { mood: 82, look: f.look }); c.pay = Math.round(D.marketPay(c.skill) * 0.8 / 100) * 100; C.join(S, c); C.note(S, 'people', `${c.name}加入了`, { person: c.id }); break; }
+    case 'join': { if (C.seatsFree(S) <= 0) break; const c = C.makePerson(S, f.role, f.skill, { mood: 82, look: f.look }); c.pay = rookiePay(f.skill); C.join(S, c); C.note(S, 'people', `${c.name}加入了`, { person: c.id }); break; }
   }
 }
 export function choose(S, i) {
