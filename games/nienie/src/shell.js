@@ -1,6 +1,9 @@
 // 外壳怎么裂：每片有自己的强度，受力累积成损伤；超过 1 就裂开，再把一部分力传给相邻的壳片。
 // 只管规则，不碰画面。
 
+/** 按住 t 秒时手指用的力（0～1）：头 0.2 秒不算力，所以轻点永远不会碎 */
+export const force = t => Math.pow(Math.min(1, Math.max(0, (t - 0.2) / 0.42)), 0.85);
+
 export class Fracture {
   /** shell：makeShell 的结果；mat：rate 损伤速度、spread 传给邻居的比例、jitter 强度随机 */
   constructor(shell, mat, R, P) {

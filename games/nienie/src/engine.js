@@ -3,13 +3,13 @@ import * as T from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { makeCore, makeShell, Grid, rng } from './geom.js';
 import { Core } from './core.js';
-import { Fracture } from './shell.js';
+import { Fracture, force } from './shell.js';
 import { resolve } from './styles.js';
 import { Fluid } from './fluid.js';
 import * as A from './audio.js';
 
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), R = (a, b) => a + Math.random() * (b - a), clamp = (v, a, b) => Math.max(a, Math.min(b, v)), UP = V(0, 1, 0);
-const _v = V(), _w = V(), _q = new T.Quaternion(), _m = new T.Matrix4();
+const _v = V(), _w = V(), _p = V(), _q = new T.Quaternion(), _m = new T.Matrix4();
 
 /* ---------- 造型缓存：同一配方的软芯网格只算一次，外壳切法留几种轮换 ---------- */
 const cores = new Map(), shells = new Map();
@@ -116,7 +116,7 @@ export class Engine {
     const cam = this.cam, m = this.m; cam.aspect = w / h; if (!m) { cam.updateProjectionMatrix(); return; }
     const W = Math.max(m.hi[0] - m.lo[0], m.hi[2] - m.lo[2]), H = m.hi[1] - m.lo[1], tan = Math.tan(cam.fov * Math.PI / 360), free = (h - this.inset) / h;
     const D = Math.max(W / (0.66 * 2 * tan * cam.aspect), (Math.max(H, W * 0.5) + 0.35) / (0.42 * free * 2 * tan)), el = 0.62;
-    this.target = V(0, Math.max(0.25, H * 0.45), 0); cam.position.set(0, this.target.y + Math.sin(el) * D, Math.cos(el) * D); cam.lookAt(this.target);
+    this.target = V(0, Math.max(0.25, H * 0.45), 0); this.tableR = Math.max(1.2, D * tan * cam.aspect * 0.8); cam.position.set(0, this.target.y + Math.sin(el) * D, Math.cos(el) * D); cam.lookAt(this.target);
     if (this.inset) cam.setViewOffset(w, h, 0, this.inset / 2, w, h); else cam.clearViewOffset(); cam.updateProjectionMatrix(); this.poke();
   }
   /** 底部面板拉起来时，把捏捏挪到上面空出来的地方 */
@@ -163,7 +163,7 @@ export class Engine {
   }
   turn(ax, ay) { _q.setFromAxisAngle(UP, ax); this.toy.quaternion.premultiply(_q); _v.set(1, 0, 0).applyQuaternion(this.cam.quaternion); _q.setFromAxisAngle(_v, ay); this.toy.quaternion.premultiply(_q).normalize(); }
   release() {
-    const pr = this.pr; this.pr = null; if (!pr) return;
+    const pr = this.pr; this.pr = null; if (!pr) return; this.core.release();
     const tap = pr.t < 0.22 && pr.moved < 12; if (tap && this.frac.state[pr.piece] === 0) this.wob.v += this.calm ? 0.2 : 0.6; // 轻点：整只轻轻晃一下
     if (!tap && this.frac.state[pr.piece] !== 0) A.squish(this.pan(pr.x), 0.35, this.wetness());
   }
@@ -221,7 +221,7 @@ export class Engine {
   /* ---------- 按、揉、拉 ---------- */
   pressing(dt, rate) {
     const pr = this.pr, core = this.core, frac = this.frac, P = this.P; pr.t += dt;
-    const F = Math.pow(clamp((pr.t - 0.12) / 0.45, 0, 1), 0.85);
+    const F = force(pr.t);
     if (pr.dirty) {
       pr.dirty = false; const [o, d] = this.local(this.ray(pr.x, pr.y));
       if (!pr.grab) {
@@ -254,11 +254,13 @@ export class Engine {
     if (pr.grab) return;
     // 手指慢慢陷进去：按得越久越深；软的陷得快，黄油这样的慢
     const intact = frac.state[pr.piece] === 0, goal = intact ? 0.02 * this.ext + F * 0.05 * this.ext : 0.03 * this.ext + F * 0.42 * this.ext;
-    pr.depth = pr.depth == null ? 0 : pr.depth; pr.depth += Math.min(goal - pr.depth, P.core.flow * this.ext * 0.35 * dt);
+    pr.depth = pr.depth == null ? 0 : pr.depth; const d0 = pr.depth; pr.depth += Math.min(goal - pr.depth, P.core.flow * this.ext * 0.35 * dt);
+    // 一帧陷得太多就分几步压，低帧率时手指也不会穿过去
+    const nstep = Math.min(8, Math.ceil(Math.abs(pr.depth - d0) / (this.rf * 0.2))); for (let k = 1; k < nstep; k++) core.press(pr.c, pr.d, d0 + (pr.depth - d0) * k / nstep, this.rf, dt / nstep);
     if (intact) { frac.load(pr.c, F, this.rf * 1.05, dt); core.press(pr.c, pr.d, pr.depth, this.rf, dt); if (F > 0.05) rate.creak += 8 + F * 34 / P.shell.layers_n; }
     else {
       const vol = core.press(pr.c, pr.d, pr.depth, this.rf, dt); frac.load(pr.c, 0.25 + F * 0.5, this.rf * 1.35, dt);
-      const q = vol / dt / (this.ext ** 3); this.lastQ = q; rate.squish += clamp(q * 40, 0, 10); this.fill(dt, q + F * 0.004, rate);
+      const q = vol / dt / (this.ext ** 3); this.lastQ = q; rate.squish += clamp(q * 40, 0, 10); const tip = [0, 1, 2].map(k => pr.c[k] + pr.d[k] * pr.depth); core.tip = core.near(tip, this.rf * 1.7); this.fill(dt, q + F * 0.004, rate);
       this.kneadAt(pr.c, 0, rate);
     }
   }
@@ -267,16 +269,16 @@ export class Engine {
     const core = this.core; let got = 0;
     if (dist > 0) for (const v of this.vis) if (v.st === 'stuck' && this.near(v, c, this.rf * 1.1)) { v.st = 'sink'; v.t = 0; got++; }
     if (got) { this.embedded += got; A.crunch(this.P.sound, this.pan(this.pr ? this.pr.x : this.w / 2), 0.5); }
-    const cap = Math.min(0.9, this.embedded * 0.08 + this.frac.ratio() * 0.25); if (dist > 0 && cap > 0.05) core.crumbAt(c, this.rf * 1.2, dist / this.ext * 0.6, cap);
+    const cap = Math.min(0.9, this.embedded * 0.1 + this.frac.ratio() * 1.2); if (dist > 0 && cap > 0.05) core.crumbAt(c, this.rf * 1.2, dist / this.ext * 0.6, cap);
     let cr = 0; for (const i of core.hitList.length ? core.hitList : []) cr += core.crumb[i]; cr = core.hitList.length ? cr / core.hitList.length : 0; if (dist > 0) rate.rustle += cr * 30 * clamp(dist / this.ext * 40, 0, 1);
     this.knead += dist;
   }
   near(v, c, r) { const p = v.p.center; return (p[0] - c[0]) ** 2 + (p[1] - c[1]) ** 2 + (p[2] - c[2]) ** 2 < (r + v.p.radius * 0.6) ** 2; }
   /** 馅：出沙、流心、爆浆 */
   fill(dt, q, rate) {
-    const C = this.P.core, core = this.core; if (!C.fill) return; core.uncover(C.depth * this.ext, C.only);
-    let rv = 0; for (const i of core.hitList) rv += core.reveal[i]; rv = core.hitList.length ? rv / core.hitList.length : 0; if (rv < 0.25) return;
-    const pick = () => core.hitList[Math.floor(Math.random() * core.hitList.length)], world = v => V(core.X[v * 3], core.X[v * 3 + 1], core.X[v * 3 + 2]).applyMatrix4(this.toy.matrixWorld), nrm = v => V(core.N[v * 3], core.N[v * 3 + 1], core.N[v * 3 + 2]).applyQuaternion(this.toy.quaternion);
+    const C = this.P.core, core = this.core; if (!C.fill) return; core.uncover(C.depth * this.ext, C.only); const L = core.tip || []; if (!L.length) return;
+    let rv = 0; for (const i of L) rv += core.reveal[i]; rv = L.length ? rv / L.length : 0; if (rv < 0.25) return;
+    const pick = () => L[Math.floor(Math.random() * L.length)], world = v => V(core.X[v * 3], core.X[v * 3 + 1], core.X[v * 3 + 2]).applyMatrix4(this.toy.matrixWorld), nrm = v => V(core.N[v * 3], core.N[v * 3 + 1], core.N[v * 3 + 2]).applyQuaternion(this.toy.quaternion);
     if (C.type === 'burst' && !this.burstDone && rv > 0.35) {
       this.burstDone = true; const v = pick(), p = world(v), n = nrm(v); A.splat(this.panOf(p), 1); A.buzz(22); this.wob.v -= 1.2;
       for (let k = 0; k < (this.calm ? 8 : 18); k++) this.fluid.fling(p, n.clone().multiplyScalar(R(1.2, 3)).add(V(R(-1.2, 1.2), R(0.8, 2.2), R(-1.2, 1.2))), C.fill, R(0.03, 0.06) * this.ext);
@@ -288,7 +290,7 @@ export class Engine {
 
   /* ---------- 两指往中间捏 ---------- */
   startPinch() {
-    if (this.pr) this.pr = null; this.rot = null; const [a, b] = [...this.ptrs.values()]; this.pinch = { d0: Math.hypot(a.x - b.x, a.y - b.y), last: Math.hypot(a.x - b.x, a.y - b.y), hold: 0 };
+    if (this.pr) { this.pr = null; this.core.release(); } this.rot = null; const [a, b] = [...this.ptrs.values()]; this.pinch = { d0: Math.hypot(a.x - b.x, a.y - b.y), last: Math.hypot(a.x - b.x, a.y - b.y), hold: 0 };
   }
   endPinch() { this.pinch = null; }
   pinching(dt, rate) {
@@ -324,7 +326,7 @@ export class Engine {
     dir.normalize(); v.hinge = c.clone().addScaledVector(dir, p.radius * 0.7); v.axis = n.clone().cross(dir).normalize(); v.n = n;
     // 让靠近手指那边往外翘
     _v.copy(dir).negate(); _w.copy(_v).applyAxisAngle(v.axis, 0.2); v.sign = _w.dot(n) > _v.dot(n) ? 1 : -1;
-    v.st = 'pop'; v.t = 0; v.ang = 0; v.angV = R(6, 10); v.target = R(0.3, 0.6) * (this.calm ? 0.6 : 1); v.lift = 0; v.stay = Math.random() < 0.42;
+    v.st = 'pop'; v.t = 0; v.ang = 0; v.angV = R(6, 10); v.target = R(0.3, 0.6) * (this.calm ? 0.6 : 1); v.lift = 0; v.stay = Math.random() < (this.P.shell.layers_n > 2 ? 0.25 : 0.42);
   }
   fall(v, push) {
     if (v.st === 'fall' || v.st === 'rest' || v.st === 'gone') return; this.toy.updateMatrixWorld(); this.scene.attach(v.mesh);
@@ -345,26 +347,30 @@ export class Engine {
         v.t += dt; const k = Math.max(0, 1 - v.t / 0.35); v.mesh.scale.setScalar(k); v.mesh.position.copy(_v.set(...v.p.center).multiplyScalar(1 - k)).addScaledVector(v.n, -(1 - k) * 0.03 * this.ext);
         rate.rustle += 10; if (k <= 0) { this.core.crumbAt(v.p.center, this.rf * 1.4, 0.4, 0.9); v.st = 'gone'; v.mesh.parent.remove(v.mesh); v.mesh.geometry.dispose(); }
       } else if (v.st === 'fall') this.fly(v, dt, g);
-      else if (v.st === 'settle') { v.t += dt; v.mesh.quaternion.slerp(v.flat, Math.min(1, dt * 14)); this.ground(v); if (v.t > 0.3) { v.st = 'rest'; v.c = this.centerOf(v); } }
+      else if (v.st === 'settle') { v.t += dt; const q1 = v.mesh.quaternion.clone().slerp(v.flat, Math.min(1, dt * 14)); this.spinAbout(v, q1.multiply(v.mesh.quaternion.clone().invert())); this.ground(v, true); if (v.t > 0.3) { v.st = 'rest'; v.c = this.centerOf(v); } }
       else if (v.st === 'fade') { v.t += dt; const k = Math.max(0, 1 - v.t / 0.5); v.mesh.scale.setScalar(k); if (k <= 0) { v.st = 'gone'; this.scene.remove(v.mesh); v.mesh.geometry.dispose(); } }
     }
     // 桌上的碎片设上限，旧的慢慢淡出
     const rest = this.vis.filter(v => v.st === 'rest'); if (rest.length > 60) for (const v of rest.slice(0, rest.length - 60)) { v.st = 'fade'; v.t = 0; }
   }
   fly(v, dt, g) {
-    v.t += dt; v.vel.y -= g * dt; v.mesh.position.addScaledVector(v.vel, dt); const a = v.av.length(); if (a > 1e-3) { _q.setFromAxisAngle(_v.copy(v.av).multiplyScalar(1 / a), a * dt); v.mesh.quaternion.premultiply(_q); }
+    v.t += dt; v.vel.y -= g * dt; v.mesh.position.addScaledVector(v.vel, dt); const a = v.av.length(); if (a > 1e-3) { _q.setFromAxisAngle(_v.copy(v.av).multiplyScalar(1 / a), a * dt); this.spinAbout(v, _q); }
     // 别穿过捏捏本体（按椭球算）
     const m = this.m, c = this.centerOf(v), loc = this.toy.worldToLocal(c.clone()), mid = V((m.lo[0] + m.hi[0]) / 2, (m.lo[1] + m.hi[1]) / 2, (m.lo[2] + m.hi[2]) / 2), h = V((m.hi[0] - m.lo[0]) / 2, (m.hi[1] - m.lo[1]) / 2, (m.hi[2] - m.lo[2]) / 2).multiplyScalar(0.9), q = loc.clone().sub(mid).divide(h), e = q.length();
-    if (e < 1 && v.t > 0.05) { const out = q.clone().multiplyScalar(1 / Math.max(e, 0.2)).multiply(h).add(mid); const d = this.toy.localToWorld(out).sub(c); v.mesh.position.add(d); const nn = d.normalize(); const vn = v.vel.dot(nn); if (vn < 0) v.vel.addScaledVector(nn, -vn * 1.3); }
+    if (e < 1 && v.t > 0.05) { const out = q.clone().multiplyScalar(1 / Math.max(e, 0.2)).multiply(h).add(mid); const d = this.toy.localToWorld(out).sub(c); v.mesh.position.add(d); const nn = d.normalize(); const vn = v.vel.dot(nn); if (vn < 0) v.vel.addScaledVector(nn, -vn * 1.3); _w.copy(c).sub(this.toy.position); _w.y = 0; if (_w.lengthSq() < 1e-6) _w.set(1, 0, 0); v.vel.addScaledVector(_w.normalize(), 3 * this.ext * 0.016); } // 落在捏捏上面就滑下去
     const lo = this.ground(v);
     if (lo) { const imp = -v.vel.y; if (imp > 0) { v.vel.y = imp * 0.3; v.vel.x *= 0.6; v.vel.z *= 0.6; v.av.multiplyScalar(0.55); if (imp > 0.8) A.tick(this.P.sound, this.panOf(v.mesh.position), clamp(imp / 4, 0.2, 1)); } if (v.vel.length() < 0.5 * this.ext && v.t > 0.15) this.settle(v); }
-    const r = Math.hypot(v.mesh.position.x, v.mesh.position.z); if (r > 4.5) { v.vel.x *= -0.3; v.vel.z *= -0.3; }
-    if (v.t > 6) this.settle(v);
+    if (c.y < 0.6 * this.ext) { const s = _p.copy(c).project(this.cam); if (Math.abs(s.x) > 0.84 && s.x * v.vel.x > 0) v.vel.x *= -0.4; if ((s.y < -0.58 && v.vel.z > 0) || (s.y > 0.78 && v.vel.z < 0)) v.vel.z *= -0.4; } // 碎片留在屏幕里，不钻到按钮底下
+    if (v.t > 6 && v.mesh.position.y < 0.3 * this.ext) this.settle(v); if (v.t > 12) { v.st = 'fade'; v.t = 0; }
   }
   /** 碎片最低点不低于桌面；碰到桌面返回 true */
-  ground(v) { const pos = v.pos, m = v.mesh; m.updateMatrix(); let lo = 1e9; for (const k of v.p.samples) { _w.set(pos[k * 3], pos[k * 3 + 1], pos[k * 3 + 2]).applyMatrix4(m.matrix); lo = Math.min(lo, _w.y); } if (lo < 0.001) { m.position.y += 0.001 - lo; return true; } return false; }
+  ground(v, snap = false) { const pos = v.pos, m = v.mesh; m.updateMatrix(); let lo = 1e9; for (const k of v.p.samples) { _w.set(pos[k * 3], pos[k * 3 + 1], pos[k * 3 + 2]).applyMatrix4(m.matrix); lo = Math.min(lo, _w.y); } if (lo < 0.001 || snap) { m.position.y += 0.001 - lo; return true; } return false; }
   settle(v) { v.st = 'settle'; v.t = 0; const wn = V(...v.p.normal).applyQuaternion(v.mesh.quaternion); v.flat = new T.Quaternion().setFromUnitVectors(wn, wn.y >= 0 ? UP : V(0, -1, 0)).multiply(v.mesh.quaternion); }
+  /** 绕碎片自己的中心转（网格的原点在捏捏中心，直接转会甩出去、悬在半空） */
+  spinAbout(v, dq) { const c = this.centerOf(v); v.mesh.quaternion.premultiply(dq).normalize(); v.mesh.position.sub(c).applyQuaternion(dq).add(c); }
   centerOf(v) { return V(...v.p.center).applyMatrix4(v.mesh.matrixWorld.compose(v.mesh.position, v.mesh.quaternion, v.mesh.scale)); }
+  /** 屏幕上这一点有没有点到捏捏本体 */
+  hitToy(x, y) { const [o, d] = this.local(this.ray(x, y).clone()); this.core.snap(); return !!this.core.ray(o, d); }
   /** 桌上的碎片：点到了哪片（返回到相机的距离） */
   pickFrag(x, y) {
     const ray = this.ray(x, y); let best = null;

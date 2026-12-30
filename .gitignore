@@ -3,3 +3,4 @@ dist/
 # 打包时由 tools/font.py 生成的字体子集
 games/*/assets/head.*
 .DS_Store
+games/nienie/test/shots/

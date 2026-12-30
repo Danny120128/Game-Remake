@@ -15,7 +15,7 @@ export const MSG_MAX = 20;
 export const PRESETS = [
   { id: 'egg', name: '咸鸭蛋', ready: true, shape: 'egg', layers: 1, top: '', count: 70,
     shell: { base: '#D3E8E0', spot: '#B9D3C9', cut: ['#F4F8F2'], inner: '#E8F0EA', rough: 0.32, coat: 0.55, crack: '#7E9890', kind: 'egg' },
-    core: { base: '#FAF4E8', fill: '#EE9420', type: 'sand', oil: '#F6A92E', depth: 0.2, plastic: 0.86, freq: 3.6, damp: 0.24, flow: 5, give: 0.5, stretch: 1 } },
+    core: { base: '#FAF4E8', fill: '#EE9420', type: 'sand', oil: '#F6A92E', depth: 0.12, plastic: 0.86, freq: 3.6, damp: 0.24, flow: 5, give: 0.5, stretch: 1 } },
   { id: 'choc', name: '开心果巧克力', ready: true, shape: 'bar', layers: 3, top: '', count: 46,
     shell: { base: '#4B2C1F', cut: ['#3B2218', '#6E432B', '#8A5A3A'], inner: '#5A3626', rough: 0.22, coat: 0.8, crack: '#B98B67', kind: 'choc' },
     core: { base: '#A9C266', strand: '#DDB56C', type: 'clay', plastic: 0.9, freq: 3.2, damp: 0.3, flow: 3.5, give: 0.38, stretch: 0.8 } },
@@ -71,7 +71,7 @@ export function resolve(r) {
   const thick = [0.024, 0.04, 0.058][L - 1];
   return {
     id: P.id, name: P.name, shape: P.shape,
-    shell: { count: P.count, thick, layers: S.cut.map(x => typeof x === 'string' ? lin(x) : x), color, inner: lin(S.inner), topping: P.top, rough: S.rough, coat: S.coat, crack: lin(S.crack), kind: S.kind, rate: [3.4, 1.8, 1.15][L - 1] * (S.kind === 'thin' ? 1.3 : 1), spread: S.kind === 'crust' ? 0.55 : S.kind === 'choc' ? 0.32 : 0.45, jitter: 0.25, layers_n: L },
+    shell: { count: P.count, thick, layers: S.cut.map(x => typeof x === 'string' ? lin(x) : x), color, inner: lin(S.inner), topping: P.top, rough: S.rough, coat: S.coat, crack: lin(S.crack), kind: S.kind, rate: [3.9, 1.9, 1.2][L - 1] * (S.kind === 'thin' ? 1.3 : 1), spread: S.kind === 'crust' ? 0.55 : S.kind === 'choc' ? 0.42 : 0.45, jitter: 0.25, layers_n: L },
     core: { ...C, base: lin(C.base), fill: C.fill && lin(C.fill), oil: C.oil && lin(C.oil), strand: C.strand && lin(C.strand) },
     sound: sound(S.kind, L),
   };

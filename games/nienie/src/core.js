@@ -8,7 +8,7 @@ export class Core {
     this.m = m; this.mat = mat; const n = this.n = m.n;
     this.U = new Float32Array(n * 3); this.E = new Float32Array(n * 3); this.V = new Float32Array(n * 3); this.X = Float32Array.from(m.P); this.N = Float32Array.from(m.N);
     this.lim = new Float32Array(n).fill(mat.give); this.reveal = new Float32Array(n); this.crumb = new Float32Array(n); this.wet = new Float32Array(n);
-    this.act = new Uint8Array(n); this.list = []; this.hitList = []; this.hit = new Uint8Array(n); this.dirty = true; this.fxDirty = true; this.bvh = (m.bvh || (m.bvh = new Bvh(m.P, m.idx))).clone(); this.Xs = Float32Array.from(m.P); this.energy = 0; this.dented = 0;
+    this.act = new Uint8Array(n); this.held = new Uint8Array(n); this.list = []; this.hitList = []; this.hit = new Uint8Array(n); this.dirty = true; this.fxDirty = true; this.bvh = (m.bvh || (m.bvh = new Bvh(m.P, m.idx))).clone(); this.Xs = Float32Array.from(m.P); this.energy = 0; this.dented = 0;
   }
   /** 每个顶点最多能被压多深（被完整的壳盖住时很小） */
   setLim(i, v) { this.lim[i] = v; }
@@ -25,15 +25,16 @@ export class Core {
    */
   press(c, d, depth, rf, dt, hold = true) {
     const X = this.X, n = this.n, A = this.m.area, sx = c[0] + d[0] * (depth - rf), sy = c[1] + d[1] * (depth - rf), sz = c[2] + d[2] * (depth - rf), r2 = rf * rf, outer = rf * 2.6, o2 = outer * outer, maxStep = this.mat.flow * dt;
-    let vol = 0; const ring = [], hit = this.hit; hit.fill(0); this.hitList = [];
+    let vol = 0; const ring = [], hit = this.hit; hit.fill(0); this.hitList = []; if (hold) this.held.fill(0);
     for (let i = 0; i < n; i++) {
       const dx = X[i * 3] - sx, dy = X[i * 3 + 1] - sy, dz = X[i * 3 + 2] - sz, q = dx * dx + dy * dy + dz * dz; if (q > o2) continue;
+      if (q < r2 * 1.2) this.hitList.push(i); // 贴着指尖的点（出馅、声音用）
       if (q < r2) {
         const l = Math.sqrt(q) || 1e-6; let mx = dx / l * rf - dx, my = dy / l * rf - dy, mz = dz / l * rf - dz; const ml = Math.hypot(mx, my, mz); if (ml < 1e-6) continue;
         if (ml > maxStep) { const s = maxStep / ml; mx *= s; my *= s; mz *= s; }
         const k = i * 3, b0 = this.U[k] + this.E[k], b1 = this.U[k + 1] + this.E[k + 1], b2 = this.U[k + 2] + this.E[k + 2];
-        this.add(i, mx, my, mz); if (hold) { this.V[i * 3] = this.V[i * 3 + 1] = this.V[i * 3 + 2] = 0; }
-        vol += Math.hypot(this.U[k] + this.E[k] - b0, this.U[k + 1] + this.E[k + 1] - b1, this.U[k + 2] + this.E[k + 2] - b2) * A[i]; hit[i] = 1; this.hitList.push(i);
+        this.add(i, mx, my, mz); if (hold) { this.V[i * 3] = this.V[i * 3 + 1] = this.V[i * 3 + 2] = 0; this.held[i] = 1; }
+        vol += Math.max(0, -((this.U[k] + this.E[k] - b0) * this.N[k] + (this.U[k + 1] + this.E[k + 1] - b1) * this.N[k + 1] + (this.U[k + 2] + this.E[k + 2] - b2) * this.N[k + 2])) * A[i]; // 只算往里压的那部分 hit[i] = 1;
       } else ring.push(i, Math.sqrt(q));
     }
     if (vol > 0 && ring.length) {
@@ -96,7 +97,7 @@ export class Core {
   step(dt, calm) {
     const w = Math.PI * 2 * this.mat.freq, z = calm ? 0.9 : this.mat.damp, E = this.E, V = this.V, keep = [];
     for (const i of this.list) {
-      const k = i * 3; let alive = false;
+      const k = i * 3; let alive = false; if (this.held[i]) { keep.push(i); continue; } // 手指还按着的地方不回弹
       for (let c = 0; c < 3; c++) { V[k + c] += (-w * w * E[k + c] - 2 * z * w * V[k + c]) * dt; E[k + c] += V[k + c] * dt; if (Math.abs(E[k + c]) > 2e-5 || Math.abs(V[k + c]) > 2e-4) alive = true; }
       if (alive) keep.push(i); else { E[k] = E[k + 1] = E[k + 2] = V[k] = V[k + 1] = V[k + 2] = 0; this.act[i] = 0; }
     }
@@ -104,6 +105,10 @@ export class Core {
   }
   /** 把位移写进显示用的位置并重算法线；有变化返回 true */
   sync() { if (!this.dirty) return false; const P = this.m.P, X = this.X, U = this.U, E = this.E; for (let k = 0; k < X.length; k++) X[k] = P[k] + U[k] + E[k]; normals(X, this.m.idx, this.N); this.dirty = false; return true; }
+  /** 离 p 不到 r 的顶点 */
+  near(p, r) { const X = this.X, R2 = r * r, out = []; for (let i = 0; i < this.n; i++) if ((X[i * 3] - p[0]) ** 2 + (X[i * 3 + 1] - p[1]) ** 2 + (X[i * 3 + 2] - p[2]) ** 2 < R2) out.push(i); return out; }
+  /** 手指离开：按住的地方可以回弹了 */
+  release() { this.held.fill(0); }
   /** 按下那一刻的表面拍个快照：手指拖动时按这个表面找位置，不会越压越深 */
   snap() { this.Xs.set(this.X); this.bvh.refit(this.Xs); }
   ray(o, d) {
